@@ -1,26 +1,6 @@
-import { Application, Assets, Container, Graphics, Rectangle, Sprite, Text, Texture } from "pixi.js";
+import { Application, Assets, Container, Graphics, Rectangle, Sprite, Texture } from "pixi.js";
 import type { ArchetypeId, CityEntityState, Level, Position } from "../core/types";
-
-const ATLAS_LAYOUT: Record<string, { columns: number; rows: number }> = {
-  roads: { columns: 5, rows: 4 },
-  bridges: { columns: 2, rows: 3 },
-  "bunker-states": { columns: 2, rows: 1 },
-  "house-states": { columns: 2, rows: 2 },
-  "shop-states": { columns: 2, rows: 2 },
-  "workshop-states": { columns: 2, rows: 2 },
-  "apartment-states": { columns: 2, rows: 2 },
-  "warehouse-states": { columns: 2, rows: 2 },
-  "factory-states": { columns: 2, rows: 2 },
-  "police-states": { columns: 3, rows: 1 },
-  "hospital-states": { columns: 3, rows: 1 },
-  "mall-states": { columns: 3, rows: 1 },
-  prairie: { columns: 3, rows: 1 },
-  forests: { columns: 3, rows: 1 },
-  hills: { columns: 2, rows: 1 },
-  mountain: { columns: 2, rows: 1 },
-  "water-shores": { columns: 4, rows: 2 },
-  "urban-ground": { columns: 2, rows: 1 }
-};
+import playerDirectionsUrl from "../../assets/generated/player-directions/player-directions.png";
 
 const TERRAIN_COLOR: Record<string, number> = {
   bunker: 0x9b8060, road: 0x5b5e5b, house: 0x7d6250, shop: 0x806748,
@@ -49,11 +29,10 @@ export class CityMapView {
   private selection!: Graphics;
   private initialized = false;
   private destroyed = false;
+  private drawFrameId: number | null = null;
   private resizeObserver: ResizeObserver;
   private readonly textures = new Map<string, Texture>();
   private readonly loadingTextures = new Set<string>();
-  private readonly atlasLoads = new Map<string, Promise<Texture>>();
-  private pendingDraw = 0;
   private cellSize = 32;
   private zoom = 1.15;
   private readonly defaultZoom = 1.15;
@@ -84,30 +63,26 @@ export class CityMapView {
       resolution: Math.min(window.devicePixelRatio || 1, 2),
       autoDensity: true
     });
+    if (this.destroyed) {
+      this.app.destroy(true, { children: true });
+      return;
+    }
     this.host.appendChild(this.app.canvas);
     this.app.stage.addChild(this.world);
     this.playerFallback = new Graphics();
     this.player = new Sprite();
     this.player.anchor.set(0.5, 0.5);
-    this.player.visible = false;
     this.selection = new Graphics();
     this.world.addChild(this.base, this.art, this.tiles, this.labels, this.playerFallback, this.player, this.selection);
-    const playerDirectionsUrl = new URL("generated/player-directions/player-directions.png", document.baseURI).href;
-    void Assets.load<Texture>(playerDirectionsUrl)
-      .then(texture => {
-        if (this.destroyed) {
-          texture.destroy(true);
-          return;
-        }
-        texture.source.scaleMode = "nearest";
-        this.playerSheet = texture;
-        this.player.visible = true;
-        this.drawOverlays();
-      })
-      .catch(error => {
-        this.player.visible = false;
-        console.warn("ApoTycoon: unable to load expedition character sprites", error);
-      });
+
+    void Assets.load<Texture>(playerDirectionsUrl).then(texture => {
+      if (this.destroyed) return;
+      texture.source.scaleMode = "nearest";
+      this.playerSheet = texture;
+      this.clearPlayerFrames();
+      this.scheduleDraw();
+    }).catch(error => console.warn("ApoTycoon: unable to load expedition character sprites", error));
+
     this.app.canvas.setAttribute("role", "img");
     this.app.canvas.setAttribute("aria-label", "Carte interactive du Vieux-Centre");
     this.app.canvas.style.width = "100%";
@@ -123,10 +98,10 @@ export class CityMapView {
       const factor = Math.exp(-event.deltaY * 0.0012);
       this.zoomAt(this.toCanvasPoint(event.clientX, event.clientY), this.zoom * factor);
     }, { passive: false });
+
     this.initialized = true;
     this.draw();
     this.centerOnPlayer();
-    this.preloadFrontierTextures();
     this.onZoomChange(this.zoom);
     this.resizeObserver.observe(this.host);
   }
@@ -143,8 +118,7 @@ export class CityMapView {
     this.entities = entities;
     this.archetypeId = archetypeId;
     if (!this.initialized) return;
-    this.draw();
-    this.preloadFrontierTextures();
+    this.scheduleDraw();
     if (positionChanged) this.centerOnPlayer();
   }
 
@@ -192,47 +166,80 @@ export class CityMapView {
     }
   }
 
+  private scheduleDraw(): void {
+    if (this.destroyed || !this.initialized || this.drawFrameId !== null) return;
+    this.drawFrameId = requestAnimationFrame(() => {
+      this.drawFrameId = null;
+      if (!this.destroyed && this.initialized) this.draw();
+    });
+  }
+
+  private getVisibleBounds(margin = 2): { minX: number; maxX: number; minY: number; maxY: number } {
+    const step = Math.max(1, this.cellSize * this.zoom);
+    const rawMinX = Math.floor(-this.world.position.x / step) - margin;
+    const rawMaxX = Math.ceil((this.app.screen.width - this.world.position.x) / step) + margin;
+    const rawMinY = Math.floor(-this.world.position.y / step) - margin;
+    const rawMaxY = Math.ceil((this.app.screen.height - this.world.position.y) / step) + margin;
+    return {
+      minX: Math.max(0, rawMinX),
+      maxX: Math.min(this.level.width - 1, rawMaxX),
+      minY: Math.max(0, rawMinY),
+      maxY: Math.min(this.level.height - 1, rawMaxY)
+    };
+  }
+
   private draw(): void {
     this.base.clear();
     this.tiles.clear();
     this.art.removeChildren().forEach(child => child.destroy());
     this.labels.removeChildren().forEach(child => child.destroy());
-    for (const row of this.level.cells) for (const cell of row) {
-      const x = cell.x * this.cellSize;
-      const y = cell.y * this.cellSize;
-      const hidden = cell.visibility === "unknown";
-      const adjacent = cell.visibility === "adjacent";
-      const restored = cell.visibility === "restored";
-      const color = hidden ? 0x151a1b : TERRAIN_COLOR[cell.terrain] ?? 0x303536;
-      const tile = this.base.roundRect(x, y, this.cellSize, this.cellSize, 1).fill(color);
-      const entity = cell.entityId ? this.entities[cell.entityId] : undefined;
-      const canPreview = !adjacent || !entity || (entity.width === 1 && entity.height === 1);
-      if (!hidden && canPreview) {
-        const asset = this.cellAsset(cell, entity);
-        if (asset && (!entity || (entity.x === cell.x && entity.y === cell.y))) this.drawAsset(asset, x, y);
-        else if (!asset && (!entity || (entity.x === cell.x && entity.y === cell.y))) this.paintTerrain(tile, cell.terrain, x, y);
-      }
-      if (adjacent) {
-        this.tiles.roundRect(x + 2, y + 2, this.cellSize - 4, this.cellSize - 4, 3)
-          .fill({ color: cell.terrain === "water" ? 0x263e43 : 0x7d8177, alpha: 0.62 })
-          .stroke({ color: 0xc3c8b7, alpha: 0.55, width: 1 });
-      }
-      const interiorLargeCell = entity && (entity.x !== cell.x || entity.y !== cell.y);
-      if (!interiorLargeCell) {
-        this.tiles.roundRect(x + 0.5, y + 0.5, this.cellSize - 1, this.cellSize - 1, 1)
-          .stroke({ color: hidden ? 0x202728 : restored ? 0xc2d196 : 0x1b2222, alpha: restored ? 0.75 : 0.55, width: restored ? 1.5 : 0.7 });
+
+    const { minX, maxX, minY, maxY } = this.getVisibleBounds(2);
+    const drawnEntities = new Set<string>();
+
+    for (let y = minY; y <= maxY; y++) {
+      const row = this.level.cells[y];
+      if (!row) continue;
+      for (let x = minX; x <= maxX; x++) {
+        const cell = row[x];
+        if (!cell) continue;
+
+        const px = cell.x * this.cellSize;
+        const py = cell.y * this.cellSize;
+        const hidden = cell.visibility === "unknown";
+        const adjacent = cell.visibility === "adjacent";
+        const restored = cell.visibility === "restored";
+        const color = hidden ? 0x151a1b : TERRAIN_COLOR[cell.terrain] ?? 0x303536;
+        const tile = this.base.roundRect(px, py, this.cellSize, this.cellSize, 1).fill(color);
+
+        const entity = cell.entityId ? this.entities[cell.entityId] : undefined;
+        const isEntityOrigin = !entity || (entity.x === cell.x && entity.y === cell.y);
+
+        if (!hidden && !adjacent) {
+          const asset = this.cellAsset(cell, entity);
+          if (asset && isEntityOrigin) {
+            if (cell.entityId) {
+              if (drawnEntities.has(cell.entityId)) continue;
+              drawnEntities.add(cell.entityId);
+            }
+            this.drawAsset(asset, px, py);
+          } else if (!asset && isEntityOrigin) {
+            this.paintTerrain(tile, cell.terrain, px, py);
+          }
+        } else if (adjacent) {
+          this.tiles.roundRect(px + 2, py + 2, this.cellSize - 4, this.cellSize - 4, 3)
+            .fill({ color: cell.terrain === "water" ? 0x263e43 : 0x7d8177, alpha: 0.62 })
+            .stroke({ color: 0xc3c8b7, alpha: 0.55, width: 1 });
+        }
+
+        const interiorLargeCell = entity && (entity.x !== cell.x || entity.y !== cell.y);
+        if (!interiorLargeCell) {
+          this.tiles.roundRect(px + 0.5, py + 0.5, this.cellSize - 1, this.cellSize - 1, 1)
+            .stroke({ color: hidden ? 0x202728 : restored ? 0xc2d196 : 0x1b2222, alpha: restored ? 0.75 : 0.55, width: restored ? 1.5 : 0.7 });
+        }
       }
     }
     this.drawOverlays();
-  }
-
-  private preloadFrontierTextures(): void {
-    for (const row of this.level.cells) for (const cell of row) {
-      if (cell.visibility !== "adjacent") continue;
-      const entity = cell.entityId ? this.entities[cell.entityId] : undefined;
-      const asset = this.cellAsset(cell, entity);
-      if (asset) this.requestTexture(asset.file);
-    }
   }
 
   private cellAsset(cell: Level["cells"][number][number], entity?: CityEntityState): { file: string; width: number; height: number; rotation?: number } | null {
@@ -252,13 +259,13 @@ export class CityMapView {
         return { file: familyFile("bunker-states", 0, state === "restored" ? 1 : 0), width: 1, height: 1 };
       case "house": case "shop": case "workshop": {
         const family = cell.terrain === "house" ? "house-states" : cell.terrain === "shop" ? "shop-states" : "workshop-states";
-        const row = state === "restored" ? 1 : state === "recycled" ? 1 : 0;
+        const row = state === "restored" || state === "recycled" ? 1 : 0;
         const column = state === "recycled" ? 1 : 0;
         return { file: familyFile(family, row, column), width: 1, height: 1 };
       }
       case "apartment": case "warehouse": case "factory": {
         const family = cell.terrain === "apartment" ? "apartment-states" : cell.terrain === "warehouse" ? "warehouse-states" : "factory-states";
-        const row = state === "restored" ? 1 : state === "recycled" ? 1 : 0;
+        const row = state === "restored" || state === "recycled" ? 1 : 0;
         const column = state === "recycled" ? 1 : 0;
         return { file: familyFile(family, row, column), width: entity?.width ?? 2, height: entity?.height ?? 2 };
       }
@@ -317,60 +324,25 @@ export class CityMapView {
       sprite.anchor.set(0.5);
       sprite.position.set(x + size / 2, y + size / 2);
       sprite.rotation = asset.rotation;
-    } else sprite.position.set(x, y);
+    } else {
+      sprite.position.set(x, y);
+    }
     this.art.addChild(sprite);
   }
 
   private requestTexture(file: string): void {
-    if (this.destroyed) return;
-    const directory = Object.keys(ATLAS_LAYOUT).find(name => file.startsWith(`${name}-`));
-    const coordinates = file.match(/-(\d+)-(\d+)\.png$/);
-    if (!directory || !coordinates) {
-      console.warn(`ApoTycoon: invalid atlas sprite reference ${file}`);
-      return;
-    }
-    const layout = ATLAS_LAYOUT[directory];
-    const row = Number(coordinates[1]);
-    const column = Number(coordinates[2]);
-    if (row >= layout.rows || column >= layout.columns) {
-      console.warn(`ApoTycoon: sprite ${file} is outside the ${directory} atlas grid.`);
-      return;
-    }
-    if (this.loadingTextures.has(directory) || this.atlasLoads.has(directory)) return;
-
-    this.loadingTextures.add(directory);
-    const url = new URL(`generated/${directory}/${directory}.png`, document.baseURI).href;
-    const atlasLoad = Assets.load<Texture>(url).then(atlas => {
-      atlas.source.scaleMode = "nearest";
-      return atlas;
-    });
-    this.atlasLoads.set(directory, atlasLoad);
-    void atlasLoad.then(atlas => {
+    if (this.loadingTextures.has(file) || this.destroyed) return;
+    this.loadingTextures.add(file);
+    const url = new URL(`assets/apotycoon/${file}`, document.baseURI).href;
+    void Assets.load<Texture>(url).then(texture => {
+      this.loadingTextures.delete(file);
       if (this.destroyed) return;
-      for (let spriteRow = 0; spriteRow < layout.rows; spriteRow++) {
-        for (let spriteColumn = 0; spriteColumn < layout.columns; spriteColumn++) {
-          const left = Math.round(spriteColumn * atlas.width / layout.columns);
-          const right = Math.round((spriteColumn + 1) * atlas.width / layout.columns);
-          const top = Math.round(spriteRow * atlas.height / layout.rows);
-          const bottom = Math.round((spriteRow + 1) * atlas.height / layout.rows);
-          const spriteFile = `${directory}-${spriteRow}-${spriteColumn}.png`;
-          this.textures.set(spriteFile, new Texture({
-            source: atlas.source,
-            frame: new Rectangle(left, top, right - left, bottom - top)
-          }));
-        }
-      }
-      this.loadingTextures.delete(directory);
-      if (!this.pendingDraw) {
-        this.pendingDraw = requestAnimationFrame(() => {
-          this.pendingDraw = 0;
-          if (!this.destroyed) this.draw();
-        });
-      }
+      texture.source.scaleMode = "nearest";
+      this.textures.set(file, texture);
+      this.scheduleDraw();
     }).catch(error => {
-      this.loadingTextures.delete(directory);
-      if (this.atlasLoads.get(directory) === atlasLoad) this.atlasLoads.delete(directory);
-      console.warn(`ApoTycoon: unable to load atlas ${directory}`, error);
+      this.loadingTextures.delete(file);
+      console.warn(`ApoTycoon: unable to load image ${file}`, error);
     });
   }
 
@@ -416,6 +388,7 @@ export class CityMapView {
       this.world.position.set(this.world.position.x + point.x - gesture.last.x, this.world.position.y + point.y - gesture.last.y);
       gesture.last = point;
       this.clampWorld();
+      this.scheduleDraw();
       this.app.canvas.style.cursor = "grabbing";
       event.preventDefault();
     }
@@ -426,221 +399,4 @@ export class CityMapView {
     const gesture = this.dragGesture;
     if (this.activePointers.size === 1 && gesture?.pointerId === event.pointerId && !gesture.moved && !this.pinchGesture) {
       const point = this.toCanvasPoint(event.clientX, event.clientY);
-      const x = Math.floor((point.x - this.world.position.x) / (this.cellSize * this.zoom));
-      const y = Math.floor((point.y - this.world.position.y) / (this.cellSize * this.zoom));
-      if (this.level.cells[y]?.[x]?.visibility !== "unknown") this.onSelect(x, y, { x: event.clientX, y: event.clientY });
-    }
-    this.activePointers.delete(event.pointerId);
-    if (this.pinchGesture) {
-      this.pinchGesture = null;
-      const remaining = this.activePointers.entries().next();
-      if (!remaining.done) {
-        const [pointerId, point] = remaining.value;
-        this.dragGesture = { pointerId, start: point, last: point, moved: true };
-      }
-    } else if (gesture?.pointerId === event.pointerId) {
-      this.dragGesture = null;
-    }
-    if (this.activePointers.size === 0) this.app.canvas.style.cursor = "grab";
-  }
-
-  private handlePointerCancel(event: PointerEvent): void {
-    this.activePointers.delete(event.pointerId);
-    this.dragGesture = null;
-    this.pinchGesture = null;
-    this.app.canvas.style.cursor = "grab";
-  }
-
-  private startPinch(): void {
-    const points = Array.from(this.activePointers.values());
-    if (points.length < 2) return;
-    const [a, b] = points;
-    const center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    this.pinchGesture = {
-      startDistance: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)),
-      startZoom: this.zoom,
-      worldAnchor: { x: (center.x - this.world.position.x) / this.zoom, y: (center.y - this.world.position.y) / this.zoom }
-    };
-  }
-
-  private updatePinch(): void {
-    const points = Array.from(this.activePointers.values());
-    const pinch = this.pinchGesture;
-    if (points.length < 2 || !pinch) return;
-    const [a, b] = points;
-    const center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    const distance = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
-    this.zoom = this.clampZoom(pinch.startZoom * distance / pinch.startDistance);
-    this.world.scale.set(this.zoom);
-    this.world.position.set(center.x - pinch.worldAnchor.x * this.zoom, center.y - pinch.worldAnchor.y * this.zoom);
-    this.clampWorld();
-    this.onZoomChange(this.zoom);
-  }
-
-  private zoomAt(point: Point, nextZoom: number): void {
-    const zoom = this.clampZoom(nextZoom);
-    if (zoom === this.zoom) return;
-    const anchor = { x: (point.x - this.world.position.x) / this.zoom, y: (point.y - this.world.position.y) / this.zoom };
-    this.zoom = zoom;
-    this.world.scale.set(this.zoom);
-    this.world.position.set(point.x - anchor.x * this.zoom, point.y - anchor.y * this.zoom);
-    this.clampWorld();
-    this.onZoomChange(this.zoom);
-  }
-
-  private clampZoom(value: number): number { return Math.max(0.18, Math.min(5, value)); }
-
-  zoomBy(factor: number): void {
-    if (!this.initialized) return;
-    this.zoomAt({ x: this.app.screen.width / 2, y: this.app.screen.height / 2 }, this.zoom * factor);
-  }
-
-  recenter(): void {
-    if (!this.initialized) return;
-    this.zoom = this.defaultZoom;
-    this.world.scale.set(this.zoom);
-    this.centerOnPlayer();
-    this.onZoomChange(this.zoom);
-  }
-
-  private centerOnPlayer(): void {
-    if (!this.initialized) return;
-    this.world.scale.set(this.zoom);
-    this.world.position.set(
-      this.app.screen.width / 2 - (this.position.x + 0.5) * this.cellSize * this.zoom,
-      this.app.screen.height / 2 - (this.position.y + 0.5) * this.cellSize * this.zoom
-    );
-    this.clampWorld();
-  }
-
-  private clampWorld(): void {
-    const width = this.level.width * this.cellSize * this.zoom;
-    const height = this.level.height * this.cellSize * this.zoom;
-    this.world.position.x = width <= this.app.screen.width ? (this.app.screen.width - width) / 2 : Math.max(this.app.screen.width - width, Math.min(0, this.world.position.x));
-    this.world.position.y = height <= this.app.screen.height ? (this.app.screen.height - height) / 2 : Math.max(this.app.screen.height - height, Math.min(0, this.world.position.y));
-  }
-
-  private paintTerrain(graphic: Graphics, terrain: string, x: number, y: number): void {
-    const pad = this.cellSize * 0.17;
-    switch (terrain) {
-      case "road":
-        graphic.rect(x + this.cellSize * 0.43, y + 3, this.cellSize * 0.14, this.cellSize - 6).fill({ color: 0xaaa18c, alpha: 0.28 });
-        graphic.rect(x + 3, y + this.cellSize * 0.43, this.cellSize - 6, this.cellSize * 0.14).fill({ color: 0xaaa18c, alpha: 0.28 });
-        break;
-      case "forest":
-        graphic.circle(x + this.cellSize * 0.38, y + this.cellSize * 0.46, this.cellSize * 0.2).fill(0x263d32);
-        graphic.circle(x + this.cellSize * 0.64, y + this.cellSize * 0.58, this.cellSize * 0.24).fill(0x263d32);
-        graphic.circle(x + this.cellSize * 0.42, y + this.cellSize * 0.66, this.cellSize * 0.15).fill(0x53624b);
-        break;
-      case "hills": case "mountain":
-        graphic.poly([x + pad, y + this.cellSize * 0.78, x + this.cellSize * 0.42, y + pad, x + this.cellSize * 0.8, y + this.cellSize * 0.78]).fill(terrain === "mountain" ? 0x747c79 : 0x79776b);
-        graphic.poly([x + this.cellSize * 0.39, y + this.cellSize * 0.78, x + this.cellSize * 0.72, y + this.cellSize * 0.34, x + this.cellSize - pad, y + this.cellSize * 0.78]).fill(0x5e625d);
-        break;
-      case "water":
-        for (let i = 0; i < 3; i++) graphic.moveTo(x + 5, y + this.cellSize * (0.32 + i * 0.18)).bezierCurveTo(x + this.cellSize * 0.38, y + this.cellSize * (0.2 + i * 0.18), x + this.cellSize * 0.62, y + this.cellSize * (0.45 + i * 0.18), x + this.cellSize - 5, y + this.cellSize * (0.3 + i * 0.18)).stroke({ color: 0x698990, alpha: 0.55, width: 1.4 });
-        break;
-      case "bridge":
-        graphic.rect(x + 3, y + this.cellSize * 0.36, this.cellSize - 6, this.cellSize * 0.28).fill(0x796c56);
-        graphic.moveTo(x + 4, y + this.cellSize * 0.31).lineTo(x + this.cellSize - 4, y + this.cellSize * 0.31).stroke({ color: 0xc3ac7f, width: 2 });
-        break;
-      case "empty":
-        graphic.circle(x + this.cellSize * 0.28, y + this.cellSize * 0.34, 3).fill({ color: 0x717875, alpha: 0.35 });
-        graphic.circle(x + this.cellSize * 0.69, y + this.cellSize * 0.71, 4).fill({ color: 0x717875, alpha: 0.3 });
-        break;
-      default:
-        graphic.roundRect(x + 5, y + 6, this.cellSize - 10, this.cellSize - 12, 3).fill(0x1d2424);
-        graphic.rect(x + 8, y + 8, this.cellSize - 16, this.cellSize * 0.18).fill(0xb78a60);
-        graphic.rect(x + this.cellSize * 0.25, y + this.cellSize * 0.48, this.cellSize * 0.12, this.cellSize * 0.16).fill(0xc2aa7e);
-        graphic.rect(x + this.cellSize * 0.63, y + this.cellSize * 0.48, this.cellSize * 0.12, this.cellSize * 0.16).fill(0xc2aa7e);
-    }
-  }
-
-  private paintLabel(terrain: string, x: number, y: number): void {
-    const labels: Record<string, string> = {
-      bunker: "B7", road: "═", house: "M", shop: "C", workshop: "A", apartment: "I",
-      warehouse: "E", factory: "U", police: "P", hospital: "H", mall: "CC",
-      prairie: "·", forest: "♣", hills: "▲", mountain: "△", bridge: "↔", empty: "×"
-    };
-    const label = labels[terrain];
-    if (!label) return;
-    const text = new Text({ text: label, style: { fill: 0xf1dfbd, fontFamily: "Arial, sans-serif", fontSize: Math.max(13, this.cellSize * 0.34), fontWeight: "bold" } });
-    text.anchor.set(0.5);
-    text.position.set(x + this.cellSize / 2, y + this.cellSize / 2);
-    this.labels.addChild(text);
-  }
-
-  private paintAdjacentMarker(terrain: string, x: number, y: number): void {
-    const labels: Record<string, string> = { road: "═", house: "M", shop: "C", workshop: "A", apartment: "I", warehouse: "E", factory: "U", police: "P", hospital: "H", mall: "CC", prairie: "·", forest: "♣", hills: "▲", mountain: "△", bridge: "↔" };
-    const label = labels[terrain];
-    if (!label) return;
-    const text = new Text({ text: label, style: { fill: 0xb9c2b8, fontFamily: "Arial, sans-serif", fontSize: Math.max(12, this.cellSize * 0.3), fontWeight: "bold" } });
-    text.anchor.set(0.5);
-    text.position.set(x + this.cellSize / 2, y + this.cellSize / 2);
-    this.labels.addChild(text);
-  }
-
-  private drawOverlays(): void {
-    const centerX = (this.position.x + 0.5) * this.cellSize;
-    const centerY = (this.position.y + 0.5) * this.cellSize;
-    const rowByArchetype: Record<ArchetypeId, number> = { warrior: 0, scout: 1, thief: 2, technical: 3 };
-    if (this.playerSheet) {
-      const key = `${this.archetypeId}:${this.playerDirection}`;
-      let frame = this.playerFrames.get(key);
-      if (!frame) {
-        const columns = 4;
-        const rows = 4;
-        const frameWidth = this.playerSheet.width / columns;
-        const frameHeight = this.playerSheet.height / rows;
-        frame = new Texture({ source: this.playerSheet.source, frame: new Rectangle(this.playerDirection * frameWidth, rowByArchetype[this.archetypeId] * frameHeight, frameWidth, frameHeight) });
-        this.playerFrames.set(key, frame);
-      }
-      this.player.texture = frame;
-      this.player.width = this.cellSize * 0.84;
-      this.player.height = this.cellSize * 0.84;
-      this.player.position.set(centerX, centerY);
-      this.player.visible = true;
-      this.playerFallback.clear();
-    } else {
-      this.player.visible = false;
-      const pixel = Math.max(2, Math.floor(this.cellSize / 12));
-      this.playerFallback.clear();
-      this.playerFallback.rect(centerX - pixel * 2, centerY - pixel * 5, pixel * 4, pixel * 3).fill(0x9b775a);
-      this.playerFallback.rect(centerX - pixel * 3, centerY - pixel * 2, pixel * 6, pixel * 5).fill(0x6e8068);
-      this.playerFallback.rect(centerX - pixel * 4, centerY - pixel, pixel, pixel * 3).fill(0xd0b27a);
-      this.playerFallback.rect(centerX + pixel * 3, centerY - pixel, pixel, pixel * 3).fill(0xd0b27a);
-      this.playerFallback.rect(centerX - pixel * 2, centerY + pixel * 3, pixel * 2, pixel * 3).fill(0x383b34);
-      this.playerFallback.rect(centerX, centerY + pixel * 3, pixel * 2, pixel * 3).fill(0x383b34);
-    }
-    this.selection.clear();
-    if (this.selected) {
-      const x = this.selected.x * this.cellSize + 2;
-      const y = this.selected.y * this.cellSize + 2;
-      const size = Math.max(8, this.cellSize - 4);
-      const corner = Math.max(5, Math.min(14, this.cellSize * 0.22));
-      const line = this.selection;
-      line.moveTo(x, y + corner).lineTo(x, y).lineTo(x + corner, y);
-      line.moveTo(x + size - corner, y).lineTo(x + size, y).lineTo(x + size, y + corner);
-      line.moveTo(x, y + size - corner).lineTo(x, y + size).lineTo(x + corner, y + size);
-      line.moveTo(x + size - corner, y + size).lineTo(x + size, y + size).lineTo(x + size, y + size - corner);
-      line.stroke({ color: 0x171b1c, width: 4 });
-      line.moveTo(x, y + corner).lineTo(x, y).lineTo(x + corner, y);
-      line.moveTo(x + size - corner, y).lineTo(x + size, y).lineTo(x + size, y + corner);
-      line.moveTo(x, y + size - corner).lineTo(x, y + size).lineTo(x + corner, y + size);
-      line.moveTo(x + size - corner, y + size).lineTo(x + size, y + size).lineTo(x + size, y + size - corner);
-      line.stroke({ color: 0xf5d77f, width: 2 });
-    }
-  }
-
-  destroy(): void {
-    this.destroyed = true;
-    if (this.pendingDraw) cancelAnimationFrame(this.pendingDraw);
-    this.resizeObserver.disconnect();
-    this.playerFrames.forEach(frame => frame.destroy());
-    this.playerFrames.clear();
-    this.textures.forEach(texture => texture.destroy(false));
-    this.textures.clear();
-    this.playerSheet?.destroy(true);
-    this.playerSheet = null;
-    this.app.destroy(true, { children: true });
-  }
-}
+      const x = Math.floor((point.x - this.world.position.x
