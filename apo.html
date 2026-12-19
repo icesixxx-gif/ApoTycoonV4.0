@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#171a1a" />
+    <meta name="description" content="Démo ApoTycoon : explore, restaure et relance un quartier après la Chute." />
+    <title>ApoTycoon — Démo de ville</title>
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <a class="brand" href="./apo.html" aria-label="ApoTycoon, début de la démo">
+          <span class="brand-mark">A</span>
+          <span><strong>APOTYCOON</strong><small>EXPÉDITION · SECTEUR 01</small></span>
+        </a>
+        <div id="resource-bar" class="resource-bar" role="group" aria-label="Ressources de l’expédition"></div>
+        <div class="top-actions">
+          <button id="character-btn" class="tool-button" type="button" aria-label="Fiche du chef d’expédition">Chef</button>
+          <button id="save-btn" class="tool-button" type="button">Sauvegarder</button>
+          <button id="reset-btn" class="tool-button" type="button">Nouvelle partie</button>
+        </div>
+      </header>
+
+      <main id="game-layout" class="layout">
+        <section class="city-panel" aria-label="Carte et progression du quartier">
+          <div class="goal-bar">
+            <span class="goal-icon">↗</span>
+            <div class="goal-copy"><span>PROCHAINE ÉTAPE</span><strong id="goal-title">Explorer autour du bunker</strong></div>
+            <span id="goal-progress" class="goal-progress">0/5 découvertes</span>
+          </div>
+
+          <div class="map-card">
+            <div id="map-viewport" class="map-viewport" aria-label="Carte 2D interactive du quartier"></div>
+            <div id="map-controls" class="map-controls" aria-label="Commandes de la carte">
+              <button id="recenter-map" type="button" aria-label="Recentrer la carte">⌖</button>
+              <button id="fullscreen-btn" type="button" aria-label="Activer le plein écran" title="Plein écran"><span>⛶</span></button>
+              <button id="sidebar-toggle" type="button" aria-label="Fermer le menu latéral" title="Fermer le menu latéral" aria-controls="persistent-sidebar" aria-expanded="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <rect x="3.5" y="4" width="17" height="16" rx="1.5"></rect>
+                  <path d="M9 4v16M13 8h4M13 12h4"></path>
+                </svg>
+              </button>
+            </div>
+            <section id="interior-view" class="interior-view" hidden aria-live="polite">
+              <div class="interior-toolbar">
+                <button id="exit-interior" class="tool-button" type="button">← Retour à la ville</button>
+                <div><span class="eyebrow">INTÉRIEUR · EXPLORATION</span><strong id="interior-title">Bâtiment</strong></div>
+                <span id="interior-progress" class="map-status">0/6 salles</span>
+              </div>
+              <p id="interior-subtitle" class="interior-subtitle"></p>
+              <div id="interior-grid" class="interior-grid"></div>
+              <div id="room-inspection" class="room-inspection"><span class="eyebrow">SALLE SÉLECTIONNÉE</span><div id="room-outcome" class="room-outcome" role="status" aria-live="polite" hidden></div><p id="room-copy">Choisis une pièce accessible pour l’explorer.</p><p id="room-risk" class="room-risk"></p><div id="room-actions" class="room-actions"></div><div id="challenge-panel" class="challenge-panel" hidden></div></div>
+            </section>
+          </div>
+
+        </section>
+        <aside id="persistent-sidebar" class="persistent-sidebar" aria-label="Fiche et suivi de l’expédition">
+          <section id="character-menu" class="character-menu sidebar-panel" aria-labelledby="character-title">
+            <header class="context-heading">
+              <div class="character-heading-copy">
+                <span class="eyebrow">CHEF D’EXPÉDITION</span>
+                <h2><span id="character-archetype-icon" class="character-archetype-icon" aria-hidden="true">⌖</span><span id="character-title">Fiche du chef</span></h2>
+              </div>
+            </header>
+            <div class="character-tab-view is-active" data-character-view="profile">
+              <select id="archetype-select" class="character-select" aria-label="Archétype du chef"></select>
+              <div class="character-meters">
+                <div class="character-meter"><div><span>Fatigue</span><strong id="character-fatigue-value">0 / 100</strong></div><progress id="character-fatigue" max="100" value="0"></progress></div>
+                <div class="character-meter"><div><span>Santé</span><strong id="character-health-value">100 / 100</strong></div><progress id="character-health" max="100" value="100"></progress></div>
+              </div>
+              <div id="character-stats" class="character-stats"></div>
+              <button id="rest-character" class="action-button character-rest" type="button"><span class="action-copy"><strong>Repos au Bunker 7</strong><small>Reviens au point de départ pour te reposer.</small></span><span class="action-cost">+10 ⚡</span></button>
+            </div>
+            <div class="character-tab-view" data-character-view="inventory">
+              <div class="inventory-panel"><span class="eyebrow">INVENTAIRE DU CHEF</span><p class="muted">Objets trouvés : bonus aux tests, risques et récupération.</p><div id="character-inventory" class="inventory-list"></div></div>
+            </div>
+          </section>
+          <section id="sidebar-goal" class="sidebar-panel" aria-labelledby="sidebar-goal-title">
+            <h2 id="sidebar-goal-title">Objectif</h2>
+            <div class="goal-sheet-card"><span class="goal-icon">↗</span><div><strong id="goal-sheet-copy">Explorer autour du bunker</strong><small id="goal-sheet-progress">0/5 découvertes</small></div></div>
+          </section>
+          <section id="sidebar-journal" class="sidebar-panel" aria-labelledby="sidebar-journal-title">
+            <h2 id="sidebar-journal-title">Journal</h2>
+            <ol id="journal-sheet-list" class="journal-sheet-list"></ol>
+          </section>
+          <button id="settings-open-sidebar" class="tool-button sidebar-settings" type="button">⚙ Réglages</button>
+        </aside>
+      </main>
+      <div id="context-backdrop" class="context-backdrop" hidden>
+        <section id="context-menu" class="context-menu" role="dialog" aria-modal="false" aria-labelledby="inspection-title">
+          <header class="context-heading">
+            <div><span id="inspection-status" class="eyebrow">EXPÉDITION</span><h2 id="inspection-title">Le quartier attend</h2></div>
+            <button id="context-close" class="context-close" type="button" aria-label="Fermer la fiche">×</button>
+          </header>
+          <p id="inspection-copy" class="inspection-copy"></p>
+          <p id="action-result" class="action-result" aria-live="polite"></p>
+        </section>
+      </div>
+      <div id="action-backdrop" class="action-backdrop" hidden>
+        <section id="action-menu" class="action-menu" aria-label="Actions sur la case sélectionnée">
+          <div id="actions" class="actions"></div>
+        </section>
+      </div>
+      <div id="settings-backdrop" class="sheet-backdrop" hidden>
+        <section class="settings-sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+          <header class="context-heading"><div><span class="eyebrow">APOTYCOON V4.0</span><h2 id="settings-title">Réglages</h2></div><button id="settings-close" class="context-close" type="button" aria-label="Fermer">×</button></header>
+          <div class="settings-actions"><button id="settings-save" class="tool-button" type="button">Sauvegarder la partie</button><button id="settings-new" class="tool-button" type="button">Nouvelle partie</button></div>
+          <p class="muted">La démo fonctionne hors ligne et conserve la progression dans le stockage local de l’appareil.</p>
+        </section>
+      </div>
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    </div>
+    <script type="module" src="/src/city-main.ts"></script>
+  </body>
+</html>
