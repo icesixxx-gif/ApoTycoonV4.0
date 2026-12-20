@@ -1,0 +1,1402 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projet Survie</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Stencil+Display:wght@700;900&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Plan : relevé de terrain de nuit. Gris cendre pour le monde mort, rouille pour l'action, vert pour ce qui revit.
+     Disposition : carte défilante, feuille de case en bas (mobile) ou à droite (bureau). */
+  --bg:#14171a;--bg2:#1a1e22;--panel:#21262b;--panel2:#2a3036;--line:#39414a;
+  --ink:#ebe6da;--dim:#9ca4a2;--rust:#e8743b;--gold:#e2b544;--life:#8cc08f;--danger:#e0604f;
+  --display:'Big Shoulders Stencil Display','Arial Narrow',Impact,sans-serif;
+  --body:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+  --cell:clamp(42px,11.4vw,58px);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--body);-webkit-text-size-adjust:100%;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;margin:0}
+button:focus-visible{outline:2px solid var(--rust);outline-offset:2px}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{font-family:var(--display);font-weight:900;letter-spacing:.02em;text-wrap:balance}
+.dim{color:var(--dim)}
+.mono{font-family:var(--mono)}
+svg.ic{width:14px;height:14px;flex:none}
+.r-energy{color:#6fd0c4}.r-scrap{color:#c3cacd}.r-gold{color:#e2b544}.r-wood{color:#c79663}.r-stone{color:#aaa296}.r-steel{color:#93abc4}.r-food{color:#a6d482}.r-tech{color:#c9a0f4}
+
+#app{height:100%;display:flex;flex-direction:column}
+
+/* En-tête : ressources */
+#top{flex:none;background:var(--bg2);border-bottom:1px solid var(--line);padding:8px 12px 7px}
+.row1{display:flex;gap:7px;align-items:stretch}
+.energy{flex:1.6;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 9px;display:grid;gap:4px}
+.energy .ev{display:flex;align-items:center;gap:6px;font:500 14px var(--mono);white-space:nowrap}
+.energy .ev small{margin-left:auto}
+.energy .bar{height:5px;background:#12161a;border-radius:3px;overflow:hidden}
+.energy .bar i{display:block;height:100%;background:#6fd0c4;width:0;transition:width .25s linear}
+.energy.shake,.shake{animation:shake .35s}
+@keyframes shake{20%{transform:translateX(-4px)}50%{transform:translateX(4px)}80%{transform:translateX(-2px)}}
+.res{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 9px;display:grid;gap:1px;min-width:0}
+.res .rv{display:flex;align-items:center;gap:6px;font:500 14px var(--mono)}
+small{font:400 10.5px var(--mono);color:var(--dim)}
+.row2{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:6px}
+.res2{display:flex;align-items:center;gap:5px;justify-content:center;font:500 12.5px var(--mono);padding:3px 4px;border-radius:6px;background:var(--panel)}
+.up b{animation:up .5s}
+@keyframes up{0%{color:var(--life);transform:translateY(-2px)}100%{color:inherit;transform:none}}
+
+#goal{flex:none;display:flex;gap:9px;align-items:baseline;padding:6px 12px;background:#181c20;border-bottom:1px solid var(--line);font-size:12.5px;min-height:31px}
+#goal .tag{font:700 12px var(--display);letter-spacing:.14em;color:var(--rust);text-transform:uppercase;flex:none}
+#goal .gt{min-width:0}
+#goal .gp{margin-left:auto;font:500 11px var(--mono);color:var(--dim);flex:none}
+
+/* Scène */
+#stage{flex:1;min-height:0;position:relative;display:flex}
+#mapCol{position:relative;flex:1;min-width:0;min-height:0}
+#mapWrap{position:absolute;inset:0;overflow:auto;background:var(--bg);overscroll-behavior:contain;cursor:grab}
+#mapWrap.drag{cursor:grabbing;scroll-behavior:auto}
+#map{position:relative;display:grid;grid-template-columns:repeat(17,var(--cell));grid-auto-rows:var(--cell);width:max-content;padding:26px}
+.ax{position:absolute;font:500 10px var(--mono);color:#59636b;transform:translate(-50%,-50%);pointer-events:none}
+.cell{position:relative;padding:0;border:0;background:transparent;overflow:hidden;border-radius:0;display:block}
+.cell .art{position:absolute;inset:0}
+.cell .art svg{display:block;width:100%;height:100%}
+.cell.unk{pointer-events:none;background:radial-gradient(circle,#262c31 1px,transparent 1.6px)}
+.cell.unk .art{display:none}
+.cell.adj{background:#1d2226;box-shadow:inset 0 0 0 1px #2d353b;animation:breathe 3.2s ease-in-out infinite}
+@keyframes breathe{50%{box-shadow:inset 0 0 0 1px #46525a}}
+.cell.adj .art{filter:grayscale(1) blur(1.7px) brightness(.5) contrast(.9)}
+.cell.rev{box-shadow:inset 0 0 0 .5px rgba(255,255,255,.06)}
+.cell.rev .art{filter:saturate(.6) brightness(.86)}
+.cell.rev.alive .art{filter:saturate(1.15) brightness(1.03)}
+.cell.rev.alive{box-shadow:inset 0 0 0 1.5px rgba(140,192,143,.55)}
+.cell.just .art{animation:reveal .55s ease-out}
+@keyframes reveal{from{opacity:.15;transform:scale(1.12)}to{opacity:1;transform:none}}
+.cell.sel{outline:2px solid var(--rust);outline-offset:-2px;z-index:3}
+.cell .cost,.cell .lv{position:absolute;bottom:3px;font:600 10.5px var(--mono);line-height:1;background:rgba(14,17,19,.88);padding:2px 4px;border-radius:3px;display:none;align-items:center;gap:2px}
+.cell .cost{right:3px;color:var(--ink)}
+.cell .cost svg{width:9px;height:9px}
+.cell .cost.no{color:var(--danger)}
+.cell.adj .cost{display:inline-flex}
+.cell .lv{left:3px;color:var(--life)}
+.cell.rev .lv.on{display:inline-flex}
+.cell .mk{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;display:none;place-items:center;font:700 10px var(--mono);color:#14171a}
+.cell .mk.on{display:grid}
+.cell.rev .mk.on{animation:pulse 1.8s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(1.18)}}
+.mk.story{background:#8fb7e0}.mk.danger{background:var(--danger)}.mk.merchant{background:var(--gold)}.mk.chall{background:#e9a24a}
+
+#hint{position:absolute;left:10px;right:10px;top:10px;z-index:4;background:rgba(33,38,43,.94);border:1px solid var(--line);border-left:3px solid var(--rust);border-radius:8px;padding:8px 12px;font-size:13px;pointer-events:none}
+#recenter{position:absolute;left:10px;bottom:10px;z-index:4;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:rgba(33,38,43,.94);display:grid;place-items:center}
+#recenter svg{width:20px;height:20px;stroke:var(--ink);fill:none;stroke-width:1.6}
+
+/* Feuille de case */
+#sheet{position:absolute;left:8px;right:8px;bottom:8px;max-height:56%;overflow:auto;z-index:6;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 34px rgba(0,0,0,.55);padding:12px 14px 14px;transform:translateY(130%);transition:transform .24s ease;overscroll-behavior:contain}
+#sheet.open{transform:none}
+#sheet .empty{color:var(--dim);display:none}
+.sh-h{display:flex;gap:10px;align-items:flex-start}
+.sh-h>div{flex:1;min-width:0}
+.coord{font:500 11px var(--mono);color:var(--dim);letter-spacing:.04em;text-transform:uppercase}
+.sh-h h3{font-size:25px;line-height:1.05;margin-top:2px}
+.pill{font:600 11px var(--mono);padding:3px 8px;border-radius:99px;border:1px solid var(--line);color:var(--dim);white-space:nowrap}
+.pill.alive{color:var(--life);border-color:rgba(140,192,143,.5)}
+.xbtn{width:36px;height:36px;border-radius:8px;border:1px solid var(--line);background:transparent;font-size:20px;line-height:1;flex:none}
+.sh-d{margin-top:8px;color:#c9c6bc}
+.steps{display:flex;gap:5px;margin-top:10px;align-items:center;font:500 11px var(--mono);color:var(--dim)}
+.steps i{flex:1;height:5px;border-radius:3px;background:#12161a}
+.steps i.on{background:var(--life)}
+.kv{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px}
+.acts{display:grid;gap:8px;margin-top:12px}
+.act{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:48px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);text-align:left}
+.act.pri{background:var(--rust);border-color:var(--rust);color:#1d120b}
+.act .at{display:grid;gap:1px;min-width:0}
+.act .at b{font-weight:600}
+.act .at small{font:400 12px var(--body);color:inherit;opacity:.78}
+.act .ac{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+.act.lack{opacity:.62}
+.chip{display:inline-flex;align-items:center;gap:4px;font:500 12px var(--mono);background:rgba(10,12,14,.55);padding:2px 6px;border-radius:5px;color:var(--ink);white-space:nowrap}
+.act.pri .chip{background:rgba(24,12,6,.22);color:#1d120b}
+.act.pri .chip svg{color:#1d120b}
+.chip.no{color:var(--danger)}
+.act.pri .chip.no{color:#5a0f05;font-weight:700}
+.chip.it{font-family:var(--body);font-weight:500}
+.chip.up2{color:var(--life)}
+
+/* Bas de page */
+#bottom{flex:none;background:var(--bg2);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+#fatigue{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:2px 4px 7px;font-size:12px}
+#fatigue .lab{font:700 12px var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.fbar{position:relative;height:8px;background:#12161a;border-radius:4px}
+.fbar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--life);transition:width .3s,background .3s}
+.fbar u{position:absolute;left:60%;top:-3px;bottom:-3px;width:2px;background:var(--dim);opacity:.85}
+#fatigue .fv{font:500 12px var(--mono);white-space:nowrap}
+#fatigue .fv.bad{color:var(--danger)}
+nav{display:grid;grid-template-columns:repeat(var(--n,4),1fr);gap:6px}
+nav button{display:grid;justify-items:center;gap:2px;padding:6px 2px;min-height:50px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:11.5px;font-weight:500}
+nav button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+nav button .nb{position:relative;display:block;line-height:0}
+nav button.dot .nb::after{content:"";position:absolute;right:-5px;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--rust)}
+nav button.fac{border-color:var(--rust);color:var(--rust)}
+
+/* Modale */
+#modal{position:fixed;inset:0;z-index:30;display:none;align-items:flex-end;justify-content:center;background:rgba(8,10,12,.78)}
+#modal.on{display:flex}
+#mbox{width:min(580px,100%);max-height:92%;overflow:auto;background:var(--panel);border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;padding:16px 16px 18px;outline:none;animation:rise .22s ease-out}
+@keyframes rise{from{transform:translateY(24px);opacity:.5}}
+@media(min-width:700px){#modal{align-items:center}#mbox{border-radius:14px;border-bottom:1px solid var(--line)}}
+.m-k{font:600 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--rust)}
+.m-t{font-size:30px;line-height:1.02;margin:4px 0 8px}
+.m-p{color:#d3d0c6;margin-bottom:10px}
+.m-row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);font-weight:600}
+.btn.pri{background:var(--rust);border-color:var(--rust);color:#1d120b}
+.btn.full{width:100%}
+.btn.ghost{background:transparent}
+.btn.danger{border-color:var(--danger);color:var(--danger);background:transparent}
+.sec{font:700 13px var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:16px 0 6px}
+
+/* Classes */
+.cls{display:grid;gap:5px;width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);text-align:left;margin-bottom:8px}
+.cls.on{border-color:var(--rust);box-shadow:inset 0 0 0 1px var(--rust);background:#2f2a27}
+.cls .cn{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.cls h3{font-size:22px}
+.cls .role{font-size:12px;color:var(--dim)}
+.stats{display:flex;gap:5px;flex-wrap:wrap}
+.st{font:500 11.5px var(--mono);border:1px solid var(--line);padding:2px 6px;border-radius:4px;background:#1b2024}
+.st b{font-weight:600;color:var(--ink)}
+.cls p{font-size:12.5px;color:#cfccc2}
+
+/* Dé */
+.stage-row{display:flex;gap:14px;align-items:center;margin:8px 0}
+.die{width:104px;height:104px;flex:none}
+.die polygon{fill:#262c31;stroke:var(--rust);stroke-width:3;stroke-linejoin:round}
+.die polygon.in{fill:none;stroke:#59636b;stroke-width:1.5}
+.die text{font:900 36px var(--display);fill:var(--ink)}
+.die.roll{animation:tumble .9s ease-in-out}
+@keyframes tumble{0%{transform:rotate(0) scale(.9)}60%{transform:rotate(420deg) scale(1.08)}100%{transform:rotate(720deg) scale(1)}}
+.dd{display:grid;gap:3px}
+.dd .big{font:900 40px/1 var(--display);color:var(--rust)}
+.dd .lab{font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:6px;margin:8px 0}
+.calc div{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.calc small{display:block;font:400 10.5px var(--body);color:var(--dim)}
+.calc b{font:600 18px var(--mono)}
+.calc .neg b{color:var(--danger)}
+.odds{font:500 12px var(--mono);color:var(--dim)}
+.buff{display:grid;gap:1px;width:100%;text-align:left;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);margin-top:6px}
+.buff small{font:400 12px var(--body);color:var(--dim)}
+.buff.on{border-color:var(--rust);background:#33291f}
+.verdict{padding:10px 12px;border-radius:8px;margin:8px 0;border:1px solid var(--line);background:var(--panel2)}
+.verdict b{font:900 22px var(--display);letter-spacing:.04em;display:block}
+.verdict.ok{border-color:rgba(140,192,143,.6)}.verdict.ok b{color:var(--life)}
+.verdict.ko{border-color:rgba(224,96,79,.6)}.verdict.ko b{color:var(--danger)}
+.warnline{font:500 12px var(--mono);color:var(--danger);margin:4px 0}
+
+/* Fiche */
+.tbl{display:grid;grid-template-columns:1fr auto auto auto;gap:6px 12px;align-items:center;font-size:13px}
+.tbl .h{font:600 10.5px var(--mono);color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+.tbl .n{font:600 13px var(--mono);text-align:right}
+.node{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);margin-bottom:6px}
+.node.own{border-color:rgba(140,192,143,.55)}
+.node.lock{opacity:.5}
+.node b{display:block}
+.node small{font:400 12px var(--body)}
+.lg{display:grid;gap:6px;font-size:13px;color:#cfccc2}
+.lg div{display:flex;gap:8px;align-items:center}
+.sw{width:18px;height:18px;border-radius:3px;flex:none;border:1px solid var(--line)}
+.log-i{padding:9px 0;border-bottom:1px solid var(--line)}
+.log-i b{display:block;font-weight:600}
+.log-i p{font-size:13px;color:#c9c6bc}
+.fa{padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);margin-bottom:8px}
+.fa h3{font-size:21px}
+.pips{display:flex;gap:4px;margin:7px 0}
+.pips i{flex:1;height:6px;border-radius:3px;background:#12161a}
+.pips i.on{background:var(--rust)}
+.prog{height:8px;background:#12161a;border-radius:4px;overflow:hidden;margin:10px 0}
+.prog i{display:block;height:100%;width:0;background:var(--life);transition:width .15s linear}
+
+/* Intérieur */
+#interior{position:absolute;inset:0;z-index:5;background:var(--bg);display:none;flex-direction:column;overflow:auto}
+#interior.on{display:flex}
+.int-h{display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--bg2);position:sticky;top:0;z-index:2}
+.int-h h2{font-size:24px}
+.int-h .btn{min-height:40px;padding:6px 12px}
+.int-grid{display:grid;gap:8px;padding:12px}
+.room{position:relative;min-height:92px;border-radius:8px;border:1px dashed #2f373d;background:transparent;padding:8px;text-align:left;display:grid;align-content:space-between;gap:6px}
+.room.wall{border:0;pointer-events:none}
+.room.unk{pointer-events:none;border-color:#1f2529}
+.room.adj{background:#1d2226;filter:grayscale(1);color:var(--dim);border-color:#3a444b}
+.room.open{border:1px solid var(--line);background:var(--panel)}
+.room.open.alive{border-color:rgba(140,192,143,.6)}
+.room.sel{outline:2px solid var(--rust);outline-offset:1px}
+.room .rn{font:900 17px/1.05 var(--display);letter-spacing:.02em}
+.room .rs{display:flex;justify-content:space-between;align-items:center;gap:6px;font:500 11px var(--mono);color:var(--dim)}
+.room .rs .lock{color:var(--rust)}
+.int-p{margin:0 12px 14px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.int-p h3{font-size:23px}
+
+#toasts{position:absolute;left:0;right:0;top:8px;z-index:40;display:grid;justify-items:center;gap:6px;pointer-events:none;padding:0 12px}
+.toast{background:#101316;border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-size:13px;max-width:100%;box-shadow:0 6px 20px rgba(0,0,0,.5);animation:tin .2s ease-out;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.toast.warn{border-color:var(--danger)}
+.toast.good{border-color:rgba(140,192,143,.6)}
+@keyframes tin{from{transform:translateY(-8px);opacity:0}}
+body>#toasts{position:fixed}
+
+@media(min-width:900px){
+  :root{--cell:clamp(48px,4.4vw,62px)}
+  #app{max-width:1280px;margin:0 auto;border-left:1px solid var(--line);border-right:1px solid var(--line)}
+  #sheet{position:static;transform:none;flex:none;width:370px;max-height:none;border-radius:0;border:0;border-left:1px solid var(--line);box-shadow:none;transition:none}
+  #sheet .empty{display:block}
+  #sheet .xbtn{display:none}
+  #hint{max-width:420px;right:auto}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-energy" viewBox="0 0 16 16"><path d="M9.5 1 3 9.2h4.2L6.3 15 13 6.6H8.8z" fill="currentColor"/></symbol>
+<symbol id="i-scrap" viewBox="0 0 16 16"><path fill="currentColor" fill-rule="evenodd" d="M8 1l6 3.5v7L8 15l-6-3.5v-7zM8 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z"/></symbol>
+<symbol id="i-gold" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="currentColor"/><circle cx="8" cy="8" r="3.6" fill="none" stroke="#14171a" stroke-width="1.4"/></symbol>
+<symbol id="i-wood" viewBox="0 0 16 16"><rect x="4" y="4" width="10" height="8" rx="1" fill="currentColor"/><ellipse cx="4.5" cy="8" rx="2.7" ry="4" fill="currentColor"/><ellipse cx="4.5" cy="8" rx="1.1" ry="2" fill="none" stroke="#14171a" stroke-width="1"/></symbol>
+<symbol id="i-stone" viewBox="0 0 16 16"><path d="M1.5 12 4 5l4-2.5 5 3 1.5 6.5z" fill="currentColor"/></symbol>
+<symbol id="i-steel" viewBox="0 0 16 16"><path d="M1.5 12.5 4 5.5h8l2.5 7z" fill="currentColor"/><path d="M5 8.5h6" stroke="#14171a" stroke-width="1.2"/></symbol>
+<symbol id="i-food" viewBox="0 0 16 16"><circle cx="8" cy="9.3" r="5" fill="currentColor"/><path d="M8 4.5C8 2.5 9.5 1.5 11 1.5 11 3.2 10 4.3 8 4.5z" fill="currentColor"/></symbol>
+<symbol id="i-tech" viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1" fill="currentColor"/><path d="M6 1.5v2.5M10 1.5v2.5M6 12v2.5M10 12v2.5M1.5 6h2.5M1.5 10h2.5M12 6h2.5M12 10h2.5" stroke="currentColor" stroke-width="1.2" fill="none"/></symbol>
+</defs></svg>
+
+<div id="app">
+  <header id="top">
+    <div class="row1">
+      <div class="energy" id="energy" aria-label="Énergie">
+        <div class="ev"><svg class="ic r-energy"><use href="#i-energy"/></svg><b id="v-energy">0</b><span class="dim">/</span><span id="emax" class="dim">40</span><small id="r-energy"></small></div>
+        <div class="bar"><i id="ebar"></i></div>
+      </div>
+      <div class="res" id="res-scrap" title="Pièces de récup"><div class="rv"><svg class="ic r-scrap"><use href="#i-scrap"/></svg><b id="v-scrap">0</b></div><small id="r-scrap">&nbsp;</small></div>
+      <div class="res" id="res-gold" title="Or"><div class="rv"><svg class="ic r-gold"><use href="#i-gold"/></svg><b id="v-gold">0</b></div><small id="r-gold">&nbsp;</small></div>
+    </div>
+    <div class="row2">
+      <div class="res2" id="res-wood" title="Bois"><svg class="ic r-wood"><use href="#i-wood"/></svg><b id="v-wood">0</b></div>
+      <div class="res2" id="res-stone" title="Pierre"><svg class="ic r-stone"><use href="#i-stone"/></svg><b id="v-stone">0</b></div>
+      <div class="res2" id="res-steel" title="Acier"><svg class="ic r-steel"><use href="#i-steel"/></svg><b id="v-steel">0</b></div>
+      <div class="res2" id="res-food" title="Vivres"><svg class="ic r-food"><use href="#i-food"/></svg><b id="v-food">0</b></div>
+      <div class="res2" id="res-tech" title="Composants"><svg class="ic r-tech"><use href="#i-tech"/></svg><b id="v-tech">0</b></div>
+    </div>
+  </header>
+  <div id="goal"><span class="tag">Objectif</span><span class="gt" id="goalT"></span><span class="gp" id="goalP"></span></div>
+
+  <main id="stage">
+    <div id="mapCol">
+      <div id="mapWrap"><div id="map"></div></div>
+      <div id="hint">Touche une case grisée pour l'explorer. Son coût en énergie est affiché dessus.</div>
+      <button id="recenter" aria-label="Recentrer sur le bunker" data-x="recenter"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></button>
+      <div id="interior"></div>
+    </div>
+    <aside id="sheet" aria-live="polite"></aside>
+  </main>
+
+  <footer id="bottom">
+    <div id="fatigue"><span class="lab">Fatigue</span><div class="fbar" title="Au-delà de 60 %, malus sur les jets"><i id="fbar"></i><u></u></div><span class="fv" id="fv">0 %</span></div>
+    <nav id="nav">
+      <button data-x="fiche"><span class="nb"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7z"/></svg></span>Fiche</button>
+      <button data-x="sac"><span class="nb"><svg viewBox="0 0 24 24"><path d="M7 8a5 5 0 0110 0v1h1.5A1.5 1.5 0 0120 10.5V20a1 1 0 01-1 1H5a1 1 0 01-1-1v-9.5A1.5 1.5 0 015.5 9H7zM8 15h8"/></svg></span>Sac</button>
+      <button data-x="journal"><span class="nb"><svg viewBox="0 0 24 24"><path d="M5 4h12a2 2 0 012 2v14H7a2 2 0 01-2-2zM9 8h6M9 12h6"/></svg></span>Journal</button>
+      <button data-x="repos"><span class="nb"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></svg></span>Repos</button>
+      <button data-x="factions" class="fac" id="navFac" style="display:none"><span class="nb"><svg viewBox="0 0 24 24"><path d="M6 21V4M6 5h12l-3 4 3 4H6"/></svg></span>Factions</button>
+    </nav>
+  </footer>
+</div>
+
+<div id="modal" role="dialog" aria-modal="true"><div id="mbox" tabindex="-1"></div></div>
+<div id="toasts" aria-live="polite"></div>
+
+<script>
+(() => {
+'use strict';
+/* ============================ OUTILS ============================ */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const fr = (n, d = 2) => n.toFixed(d).replace('.', ',');
+const pl = (n, s, p) => n + ' ' + (n > 1 ? p : s);
+
+/* ============================ DONNÉES ============================ */
+const W = 17, H = 15;
+const N4 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+// Légende : . prairie  f petite forêt  F grande forêt  h collines  M montagne  ~ eau  = rue  B pont
+// a maison  s commerce  w atelier  A immeuble  W entrepôt  I usine  P commissariat  H hôpital  C centre commercial
+// x suite d'un bâtiment 2x2  @ bunker
+const ROWS = [
+  'FFf..ff..fF~MMMhM',
+  'Ff.=..f.=.f~hMhhM',
+  'fAx=Hxsa=sa~.h..h',
+  'hxx=xxaf=aw~..f..',
+  '===========B===.f',
+  '.as=saaw=Wx~.FFf.',
+  '.wa=a@sa=xx~.FFFf',
+  'fWx=waPx=as~.f.hh',
+  'fxx=saxx=wa~..hhM',
+  '===========~..hMM',
+  '.as=CxIx=Ax~.f.hM',
+  '.wa=xxxx=xx~ff..h',
+  'fsa=fwsa=wa~..Ff.',
+  'Ffh=..f.=hf~.fFFf',
+  'FFf..fFF.fF~fFFFF'
+];
+const KIND = {
+  house: 'Maison', shop: 'Commerce', workshop: 'Atelier', apartment: 'Immeuble résidentiel', warehouse: 'Entrepôt', factory: 'Complexe industriel',
+  police: 'Commissariat de police', hospital: 'Hôpital', mall: 'Centre commercial', street: 'Rue', bunker: 'Bunker 7',
+  prairie: 'Prairie', sforest: 'Petite forêt', bforest: 'Grande forêt', hills: 'Rochers et collines', mount: 'Montagne', water: 'Cours d’eau', bridge: 'Pont du Nord'
+};
+const DESC = {
+  house: 'Une maison de quartier au toit éventré. Il reste de quoi récupérer, ou de quoi remettre sur pied.',
+  shop: 'Un petit commerce. Les rayons sont vides, la caisse peut-être pas.',
+  workshop: 'Un atelier. Des outils rouillés et des pièces à démonter.',
+  apartment: 'Un immeuble résidentiel. Beaucoup de matériaux à récupérer, beaucoup de gravats.',
+  warehouse: 'Un entrepôt à moitié effondré. Rideaux de fer, palettes, acier.',
+  factory: 'Un complexe industriel. Cheminées éteintes, machines intactes sous la poussière.',
+  police: 'Le commissariat central : bureaux, cellules, salle radio et armurerie.',
+  hospital: 'L’hôpital : urgences, pharmacie et blocs. De quoi se soigner et se reposer.',
+  mall: 'Un vaste centre commercial à salles multiples. De l’or, des objets rares, du commerce.',
+  street: 'Une rue endommagée de l’ancien réseau. La remettre en état fluidifie le quartier.',
+  bunker: 'Ton point de départ. L’énergie s’y régénère et le repos y est possible.',
+  prairie: 'Un terrain dégagé, facile à traverser et propice aux cultures.',
+  sforest: 'Un bosquet où le bois et les vivres ne manquent pas.',
+  bforest: 'Une forêt dense. Du bois en quantité, et parfois des surprises.',
+  hills: 'Des rochers et des collines. Matériaux minéraux et point d’observation.',
+  mount: 'Un relief escarpé, riche en minerai mais coûteux à gravir.',
+  water: 'Un cours d’eau. Infranchissable à pied : seul un pont réparé permet de passer.',
+  bridge: 'Un pont effondré sur le fleuve. Il faut réunir les matériaux pour le réparer.'
+};
+const BLD = new Set(['house', 'shop', 'workshop', 'apartment', 'warehouse', 'factory']);
+const SPEC = new Set(['police', 'hospital', 'mall']);
+const NAT = new Set(['prairie', 'sforest', 'bforest', 'hills', 'mount']);
+const XC = { street: 1, house: 2, shop: 2, workshop: 2, apartment: 3, warehouse: 3, factory: 3, police: 3, hospital: 3, mall: 3, prairie: 1, sforest: 2, bforest: 3, hills: 2, mount: 4, water: 0, bridge: 2, bunker: 0 };
+
+const RK = ['energy', 'scrap', 'gold', 'wood', 'stone', 'steel', 'food', 'tech'];
+const RN = { energy: 'énergie', scrap: 'pièces de récup', gold: 'or', wood: 'bois', stone: 'pierre', steel: 'acier', food: 'vivres', tech: 'composants' };
+const SN = { F: 'Force', C: 'Constitution', A: 'Agilité', P: 'Perception' };
+
+const REC = {
+  house: { e: 2, g: { scrap: [6, 10], wood: [1, 3] } },
+  shop: { e: 2, g: { scrap: [4, 7], gold: [8, 14] } },
+  workshop: { e: 2, g: { scrap: [9, 14], steel: [0, 2] } },
+  apartment: { e: 4, g: { scrap: [18, 26], gold: [6, 10], wood: [3, 5] } },
+  warehouse: { e: 4, g: { scrap: [24, 34], steel: [3, 6] } },
+  factory: { e: 4, g: { scrap: [20, 28], steel: [6, 10], tech: [1, 3] } }
+};
+const REFIT = {
+  house: { n: 'Maison remise en état', e: 2, c: { scrap: 12, wood: 2 }, p: { food: .10 } },
+  shop: { n: 'Commerce rouvert', e: 2, c: { scrap: 14, gold: 4 }, p: { gold: .08 } },
+  workshop: { n: 'Atelier opérationnel', e: 2, c: { scrap: 16, wood: 3 }, p: { scrap: .20 } },
+  apartment: { n: 'Résidence habitée', e: 3, c: { scrap: 45, wood: 8, steel: 6 }, p: { food: .22, gold: .05 } },
+  warehouse: { n: 'Entrepôt sécurisé', e: 3, c: { scrap: 50, wood: 8, stone: 6 }, p: { scrap: .5 } },
+  factory: { n: 'Usine remise en route', e: 4, c: { scrap: 60, steel: 10, gold: 10 }, p: { steel: .28, tech: .05 } }
+};
+const EXPL = {
+  prairie: { n: 'Cultures', r: 'food', p: [.15, .35, .7], c: [{ scrap: 8 }, { scrap: 20, wood: 6 }, { scrap: 40, stone: 8, steel: 4 }], e: [1, 2, 2] },
+  sforest: { n: 'Scierie', r: 'wood', p: [.2, .45, .9], c: [{ scrap: 10 }, { scrap: 24, stone: 5 }, { scrap: 48, steel: 6 }], e: [1, 2, 2] },
+  bforest: { n: 'Scierie forestière', r: 'wood', p: [.3, .7, 1.3], c: [{ scrap: 14 }, { scrap: 30, stone: 6 }, { scrap: 56, steel: 8 }], e: [2, 2, 3] },
+  hills: { n: 'Carrière', r: 'stone', p: [.2, .45, .9], c: [{ scrap: 12, wood: 4 }, { scrap: 28, wood: 8 }, { scrap: 52, steel: 6 }], e: [1, 2, 2], mine: 1 },
+  mount: { n: 'Mine de fer', r: 'steel', p: [.15, .35, .7], c: [{ scrap: 20, wood: 6 }, { scrap: 40, stone: 8 }, { scrap: 70, tech: 2 }], e: [2, 3, 3], mine: 1 },
+  gold: { n: 'Mine d’or', r: 'gold', p: [.3, .7, 1.4], c: [{ scrap: 20, wood: 6 }, { scrap: 45, stone: 10, steel: 4 }, { scrap: 80, steel: 12, tech: 2 }], e: [2, 3, 3], mine: 1 }
+};
+const ST_N = ['Rue en ruine', 'Chemin de terre dégagé', 'Route pavée', 'Axe majeur'];
+const ST_ACT = ['Dégager la rue', 'Paver la route', 'Aménager l’axe majeur'];
+const ST_C = [{ scrap: 5 }, { scrap: 12, stone: 4 }, { scrap: 26, steel: 6, gold: 6 }];
+const ST_E = [1, 1, 2];
+const ST_P = [null, { scrap: .04 }, { scrap: .09, gold: .01 }, { scrap: .18, gold: .03 }];
+const SPEC_P = { police: { scrap: .15 }, hospital: { food: .12 }, mall: { gold: .2 } };
+const BRIDGE_C = { scrap: 80, wood: 30, steel: 20, gold: 50 };
+const BRIDGE_P = { gold: .1 };
+
+const IT = {
+  pistolet: { n: 'Pistolet', t: 'g', s: 'F', b: 3, d: '+3 en Force. Une cartouche par usage.', u: 'cartouches' },
+  crochetage: { n: 'Kit de crochetage', t: 'g', s: 'A', b: 3, d: '+3 en Agilité pour serrures et pièges.', u: 'usages' },
+  jumelles: { n: 'Jumelles', t: 'g', s: 'P', b: 3, d: '+3 en Perception pour repérer les caches.', u: 'usages' },
+  scanner: { n: 'Scanner de reliques', t: 'g', s: 'P', b: 3, d: '+3 en Perception pour gisements et reliques.', u: 'charges' },
+  stimulant: { n: 'Stimulant', t: 'c', s: '*', b: 2, d: '+2 sur n’importe quel jet. Se consomme.', u: 'en stock' },
+  medkit: { n: 'Kit médical', t: 'c', d: 'Retire 35 % de fatigue.', u: 'en stock' },
+  clef_armurerie: { n: 'Clé de l’armurerie', t: 'q', d: 'Ouvre l’armurerie du commissariat.' },
+  badge_medical: { n: 'Badge du Dr Aubry', t: 'q', d: 'Ouvre la réserve médicale de l’hôpital.' },
+  cle_direction: { n: 'Clé de la direction', t: 'q', d: 'Ouvre le bureau de direction du centre commercial.' },
+  relique: { n: 'Montre de collection', t: 'q', d: 'Une relique d’avant la Chute. Un marchand l’achèterait cher.' }
+};
+const CL = {
+  guerrier: { n: 'Le Guerrier', role: 'Combat direct et force brute', st: { F: 4, C: 3, A: 2, P: 2 }, bonus: { F: 2 }, p: '+2 aux jets de Force. Déblayer les ruines lourdes coûte 1 énergie de moins.', kit: 'pistolet', kn: 'Pistolet' },
+  eclaireur: { n: 'L’Éclaireur', role: 'Reconnaissance et découverte', st: { F: 2, C: 2, A: 3, P: 4 }, bonus: { P: 2 }, p: 'Explorer une case coûte 1 énergie de moins. +2 en Perception pour repérer les caches.', kit: 'jumelles', kn: 'Jumelles' },
+  voleur: { n: 'Le Voleur', role: 'Discrétion et fouille', st: { F: 2, C: 2, A: 4, P: 3 }, bonus: { A: 2 }, p: '+2 aux jets d’Agilité. Le recyclage rapporte 25 % de plus.', kit: 'crochetage', kn: 'Kit de crochetage' },
+  techno: { n: 'Le Technologique', role: 'R&D et extraction avancée', st: { F: 1, C: 2, A: 3, P: 5 }, bonus: {}, p: '+25 % de revenus passifs sur les mines et les bâtiments réfectionnés.', kit: 'scanner', kn: 'Scanner de reliques' }
+};
+const SK = {
+  guerrier: [{ id: 'g1', n: 'Poigne de fer', d: '+1 Force', st: { F: 1 } }, { id: 'g2', n: 'Démolisseur', d: 'Recyclage +20 %', fx: { rec: .2 } }, { id: 'g3', n: 'Cuirasse', d: 'Fatigue sur échec −40 %', fx: { fail: .4 } }],
+  eclaireur: [{ id: 'e1', n: 'Œil de lynx', d: '+1 Perception', st: { P: 1 } }, { id: 'e2', n: 'Pisteur', d: '+10 énergie maximale', fx: { emax: 10 } }, { id: 'e3', n: 'Cartographe', d: '+0,5 énergie par seconde', fx: { regen: .5 } }],
+  voleur: [{ id: 'v1', n: 'Doigts agiles', d: '+1 Agilité', st: { A: 1 } }, { id: 'v2', n: 'Œil du receleur', d: 'Prix des marchands −20 %', fx: { disc: .2 } }, { id: 'v3', n: 'Fouille méthodique', d: 'Or du recyclage +50 %', fx: { recGold: .5 } }],
+  techno: [{ id: 't1', n: 'Lecteur de reliques', d: '+1 Perception', st: { P: 1 } }, { id: 't2', n: 'Surcadençage', d: 'Mines et bâtiments +25 %', fx: { cat: .25 } }, { id: 't3', n: 'Réseau de l’abri', d: '+0,5 énergie par seconde', fx: { regen: .5 } }]
+};
+const SKB = {}; Object.values(SK).forEach(a => a.forEach(s => SKB[s.id] = s));
+const BF = {
+  gilet: { n: 'Gilet pare-balles', d: '+1 Force', st: { F: 1 } },
+  vitalite: { n: 'Vitalité', d: '+1 Constitution', st: { C: 1 } },
+  dynamisme: { n: 'Dynamisme', d: '+0,3 énergie par seconde', fx: { regen: .3 } },
+  sens: { n: 'Sens des affaires', d: '+1 Perception, prix −15 %', st: { P: 1 }, fx: { disc: .15 } }
+};
+const FA = [
+  { id: 'fer', n: 'Les Ferrailleurs', t: 'Récupérateurs du fleuve', want: { scrap: 60 }, perk: 'Recyclage +25 %', fx: { rec: .25 } },
+  { id: 'tec', n: 'Les Technocrates', t: 'Ingénieurs de l’ancien réseau', want: { tech: 3 }, perk: 'Mines et bâtiments +20 %', fx: { cat: .2 } },
+  { id: 'mil', n: 'La Milice de reconstruction', t: 'Ordre et chantiers', want: { steel: 12 }, perk: 'Fatigue sur échec −25 %', fx: { fail: .25 } },
+  { id: 'nom', n: 'Les Nomades', t: 'Caravanes et éclaireurs', want: { gold: 40 }, perk: 'Prix des marchands −20 %', fx: { disc: .2 } }
+];
+const MERCH = [
+  { id: 'm_med', n: 'Kit médical', d: 'Retire 35 % de fatigue.', c: { gold: 15 }, g: { items: { medkit: 1 } } },
+  { id: 'm_sti', n: 'Stimulant', d: '+2 sur un jet.', c: { gold: 10 }, g: { items: { stimulant: 1 } } },
+  { id: 'm_mun', n: 'Cartouches ×4', d: 'Pour ton pistolet.', c: { scrap: 14 }, g: { items: { pistolet: 4 } }, needs: 'pistolet' },
+  { id: 'm_boi', n: 'Planches (bois ×10)', d: '', c: { scrap: 16 }, g: { wood: 10 } },
+  { id: 'm_aci', n: 'Acier ×6', d: '', c: { gold: 24 }, g: { steel: 6 } },
+  { id: 'm_tec', n: 'Composants ×2', d: '', c: { gold: 30 }, g: { tech: 2 } },
+  { id: 'm_man', n: 'Manuel de survie', d: '+1 point de compétence. Un seul exemplaire.', c: { gold: 40 }, g: { sp: 1 }, once: 1 }
+];
+
+const ENC = {
+  log1: { t: 'story', k: 'Journal audio', title: 'Journal du Bunker 7', text: '« Jour 1 095. Trois ans depuis la Chute, le jour où les sirènes se sont tues. Le générateur tient, la réserve beaucoup moins. D’après l’ancienne carte, l’hôpital est au nord du bunker et le commissariat juste au sud-est. Commence par là. »', g: { scrap: 6 } },
+  marthe: { t: 'story', k: 'Survivante', title: 'Marthe, survivante isolée', text: 'Une vieille femme sort de derrière un comptoir, une radio à manivelle sous le bras. « Les pillards tiennent le carrefour à l’est. Le commissariat capte encore une fréquence chaque soir. Prends ça, tu as la mine de quelqu’un qui n’a pas mangé. »', g: { food: 8, items: { stimulant: 1 } } },
+  log2: { t: 'story', k: 'Journal audio', title: 'Atelier de l’ingénieur Lemaire', text: '« Le pont du Nord s’est effondré la nuit de la Chute. Pour le refaire : 80 pièces de récup, 30 de bois, 20 d’acier et 50 d’or pour les cordistes. Là-bas, il paraît qu’il y a un relais. »', g: {} },
+  rodeur: { t: 'chall', k: 'Danger', title: 'Rôdeur dans la cave', text: 'Un rôdeur fouille la cave en grognant. Tu peux le contourner sans bruit.', stat: 'A', dd: 11, win: { t: 'Tu récupères son sac sans réveiller la cave.', g: { scrap: 8, items: { medkit: 1 } } }, lose: { t: 'Il te repère. Tu te replies en courant.', fat: 10 } },
+  coffre1: { t: 'chall', k: 'Obstacle', title: 'Coffre-fort scellé', text: 'Un coffre-fort est resté derrière le comptoir. La serrure est grippée mais pas morte.', stat: 'A', dd: 12, win: { t: 'Le mécanisme cède. Il reste des billets, des pièces, des bijoux.', g: { gold: [22, 30] } }, lose: { t: 'La serrure tient bon. Tu perds un moment à insister.', fat: 6 } },
+  marchand1: { t: 'merchant', k: 'Marchand', title: 'Caravane d’Ibrahim', text: 'Une caravane s’est installée au carrefour, bâches tendues sur trois charrettes. « Or ou ferraille, je prends les deux. »' },
+  pillards: { t: 'chall', k: 'Danger', title: 'Embuscade de pillards', text: 'Deux pillards surgissent d’une voiture retournée et te barrent la rue.', stat: 'F', dd: 13, win: { t: 'Tu les repousses et tu ramasses ce qu’ils laissent.', g: { gold: [16, 24], scrap: [10, 14] } }, lose: { t: 'Tu te replies, le souffle coupé. Ils te délestent d’un peu de matériel.', fat: 14, take: { scrap: 10 } } },
+  cache1: { t: 'chall', k: 'Cache', title: 'Faux plafond', text: 'Un détail ne colle pas dans ce plafond. Il y a peut-être une cache.', stat: 'P', dd: 11, win: { t: 'Une cache : des composants et un peu d’or.', g: { tech: 2, gold: 10 } }, lose: { t: 'Rien. Tu t’épuises à fouiller.', fat: 5 } },
+  piege: { t: 'chall', k: 'Danger', title: 'Piège à loups', text: 'Des fougères cachent la ferraille d’un piège. Avance sans le déclencher.', stat: 'A', dd: 11, win: { t: 'Tu le désarmes et tu récupères du bois de la cabane voisine.', g: { wood: [5, 8], food: 3 } }, lose: { t: 'Le piège claque sur ton sac. Tu y laisses des forces.', fat: 8 } },
+  or_ouest: { t: 'chall', k: 'Gisement', title: 'Un éclat jaune dans la roche', text: 'Quelque chose brille entre les rochers. Est-ce un filon ?', stat: 'P', dd: 12, gold: 1, win: { t: 'Un filon d’or affleure. Tu peux y installer une mine.', g: {} }, lose: { t: 'Tu n’es sûr de rien. Reviens avec un meilleur regard.', fat: 4 } },
+  or_est1: { t: 'chall', k: 'Gisement', title: 'Un éclat jaune dans la roche', text: 'Quelque chose brille entre les rochers. Est-ce un filon ?', stat: 'P', dd: 14, gold: 1, win: { t: 'Un filon d’or affleure. Tu peux y installer une mine.', g: {} }, lose: { t: 'Tu n’es sûr de rien. Reviens avec un meilleur regard.', fat: 4 } },
+  or_est2: { t: 'chall', k: 'Gisement', title: 'Un éclat jaune dans la roche', text: 'Quelque chose brille entre les rochers. Est-ce un filon ?', stat: 'P', dd: 13, gold: 1, win: { t: 'Un filon d’or affleure. Tu peux y installer une mine.', g: {} }, lose: { t: 'Tu n’es sûr de rien. Reviens avec un meilleur regard.', fat: 4 } },
+  factions: { t: 'story', k: 'Relais Est', title: 'Le Relais Est', text: 'Quatre campements se partagent la rive est : les Ferrailleurs, les Technocrates, la Milice de reconstruction et les Nomades. Chacun veut savoir ce que tu as à offrir. Le monde ne se limite plus à ton quartier.', g: { sp: 1, flag: 'factions' } },
+  // Commissariat
+  pol_acc: { t: 'story', k: 'Lieu', title: 'Hall d’accueil', text: 'Le comptoir est renversé. Un panneau indique l’armurerie, fermée à clé, et la salle des preuves. La clé est ailleurs.', g: { scrap: 4 } },
+  pol_bur: { t: 'story', k: 'Journal audio', title: 'Capitaine Roux', text: '« Ordre d’évacuation reçu. J’ai accroché la clé de l’armurerie du côté des cellules. Si vous lisez ceci, la salle radio émet encore sur la fréquence 91,4. »', g: { scrap: 8, gold: 8 } },
+  pol_rad: { t: 'chall', k: 'Transmission', title: 'Salle radio', text: 'Le poste grésille. Une voix est noyée dans les parasites. Règle la fréquence.', stat: 'P', dd: 11, win: { t: '« Ici le Relais Est. Le pont du Nord est coupé. Réparez-le et venez échanger avec nous. »', g: { gold: 5, flag: 'radio' } }, lose: { t: 'Tu n’obtiens que du bruit. Tu t’y reprendras.', fat: 5 } },
+  pol_cel: { t: 'chall', k: 'Obstacle', title: 'Cellules', text: 'La clé de l’armurerie pend de l’autre côté d’une grille verrouillée.', stat: 'A', dd: 11, win: { t: 'Le verrou saute. Tu décroches la clé de l’armurerie.', g: { items: { clef_armurerie: 1 } } }, lose: { t: 'Le verrou résiste.', fat: 6 } },
+  pol_pre: { t: 'chall', k: 'Obstacle', title: 'Salle des preuves', text: 'Une armoire à scellés est écrasée sous un rayonnage.', stat: 'F', dd: 12, win: { t: 'Tu soulèves le rayonnage. Des scellés, des bijoux, des munitions.', g: { gold: [14, 22], scrap: 10 } }, lose: { t: 'Trop lourd. Tu te fais mal au dos.', fat: 8 } },
+  pol_arm: { t: 'story', k: 'Butin', title: 'Armurerie', text: 'La porte s’ouvre sur des casiers presque intacts. Un gilet pare-balles, des boîtes de cartouches.', g: { items: { pistolet: 5 }, buff: 'gilet' } },
+  // Hôpital
+  hop_urg: { t: 'story', k: 'Lieu', title: 'Urgences', text: 'Des brancards, des lits encore montés. Tu peux t’y reposer : plus vite qu’au bunker.', g: { scrap: 4 } },
+  hop_cou: { t: 'story', k: 'Lieu', title: 'Couloir central', text: 'Chariots renversés, flèches au sol. Dans un placard : des compresses et quelques vivres.', g: { scrap: 8, food: 3 } },
+  hop_pha: { t: 'chall', k: 'Cache', title: 'Pharmacie', text: 'Les rayons ont été pillés. Les stimulants, eux, sont peut-être derrière.', stat: 'P', dd: 11, win: { t: 'Une boîte à double fond : stimulants et kit médical.', g: { items: { stimulant: 2, medkit: 1 } } }, lose: { t: 'Seulement des emballages vides.', fat: 6 } },
+  hop_cha: { t: 'chall', k: 'Journal audio', title: 'Chambres', text: 'Le Dr Aubry a laissé sa blouse sur un lit. Son badge doit être dans une poche.', stat: 'P', dd: 12, win: { t: 'Dans la poche, le badge et un dictaphone : « La fatigue ne pardonne pas. Dormez avant que le corps décide pour vous. »', g: { items: { badge_medical: 1 } } }, lose: { t: 'Tu retournes la chambre sans rien trouver.', fat: 6 } },
+  hop_blo: { t: 'chall', k: 'Danger', title: 'Bloc opératoire', text: 'L’air est vicié, lourd de moisissures. Tiens bon le temps de fouiller.', stat: 'C', dd: 12, win: { t: 'Tu récupères du matériel stérile. L’épreuve t’a endurci.', g: { gold: 10, buff: 'vitalite' } }, lose: { t: 'Tu t’en sors de justesse, la tête qui tourne.', fat: 12 } },
+  hop_res: { t: 'story', k: 'Butin', title: 'Réserve médicale', text: 'La réserve est intacte. Stimulants, kits, composants, et un groupe électrogène que tu remets en route.', g: { items: { stimulant: 3, medkit: 2 }, tech: 2, buff: 'dynamisme' } },
+  // Centre commercial
+  mal_par: { t: 'story', k: 'Lieu', title: 'Parvis', text: 'Une enseigne s’est écrasée sur les marches. Les portes vitrées ont explosé il y a longtemps.', g: { scrap: 6 } },
+  mal_gal: { t: 'story', k: 'Butin', title: 'Galerie nord', text: 'Les boutiques ont été vidées en hâte, mais les caisses n’ont pas toutes été forcées.', g: { gold: [18, 26], scrap: 8 } },
+  mal_sup: { t: 'story', k: 'Butin', title: 'Supérette', text: 'Des conserves au fond d’un rayon renversé. Pas un festin, mais du solide.', g: { food: 12, items: { medkit: 1 } } },
+  mal_pla: { t: 'chall', k: 'Danger', title: 'Place centrale', text: 'Une bande de pillards campe autour de la fontaine sèche.', stat: 'F', dd: 12, win: { t: 'Tu les chasses et tu fouilles leur campement.', g: { gold: [24, 32] } }, lose: { t: 'Tu te replies. Ils gardent un peu de ton butin.', fat: 12, take: { scrap: 8 } } },
+  mal_bij: { t: 'chall', k: 'Obstacle', title: 'Bijouterie', text: 'La vitrine est blindée. Le mécanisme est ancien.', stat: 'A', dd: 13, win: { t: 'La vitrine s’ouvre. De l’or, et une montre de collection d’avant la Chute.', g: { gold: [32, 42], items: { relique: 1 } } }, lose: { t: 'Une alarme muette te fait perdre du temps.', fat: 8 } },
+  mal_pk: { t: 'chall', k: 'Cache', title: 'Parking souterrain', text: 'Un coffre est caché derrière un pilier. Il faut le trouver dans le noir.', stat: 'P', dd: 12, win: { t: 'Un coffre de gérant : de l’acier, des composants et la clé de la direction.', g: { steel: 8, tech: 2, items: { cle_direction: 1 } } }, lose: { t: 'Trop sombre. Tu t’épuises pour rien.', fat: 6 } },
+  mal_dir: { t: 'story', k: 'Butin', title: 'Bureau de la direction', text: 'Un coffre-fort ouvert, des plans, un carnet de fournisseurs. De quoi mieux négocier.', g: { gold: 60, tech: 3, buff: 'sens' } }
+};
+const ENC_AT = { '4,6': 'log1', '6,6': 'marthe', '7,5': 'log2', '5,7': 'rodeur', '4,5': 'coffre1', '3,4': 'marchand1', '8,6': 'pillards', '7,2': 'cache1', '0,8': 'piege', '2,13': 'or_ouest', '13,2': 'or_est1', '14,8': 'or_est2', '13,4': 'factions' };
+const GOLD_AT = ['2,13', '13,2', '14,8', '15,9'];
+const RND = [
+  { title: 'Chiens errants', text: 'Une meute sort des gravats. Il faut décamper vite et sans bruit.', stat: 'A', dd: 12, win: { t: 'Tu leur échappes en grimpant sur un muret.', g: { scrap: 4 } }, lose: { t: 'Tu te replies en courant, essoufflé.', fat: 9 } },
+  { title: 'Plancher instable', text: 'Le sol cède sous tes pas. Reste debout et sors de là.', stat: 'C', dd: 11, win: { t: 'Tu t’accroches à une poutre et tu t’en sors.', g: { wood: 2 } }, lose: { t: 'Tu tombes lourdement.', fat: 10 } },
+  { title: 'Pillard isolé', text: 'Un pillard te barre la route avec une barre de fer.', stat: 'F', dd: 12, win: { t: 'Il détale en abandonnant son sac.', g: { scrap: 6, gold: 6 } }, lose: { t: 'Tu recules, le souffle coupé.', fat: 11 } },
+  { title: 'Fumée suspecte', text: 'Une fumée âcre monte d’un soupirail. Respire par la manche et avance.', stat: 'C', dd: 12, win: { t: 'Tu traverses sans tousser.', g: { scrap: 3 } }, lose: { t: 'Tu tousses pendant dix minutes.', fat: 8 } }
+];
+const INT = {
+  police: { n: 'Commissariat', cols: 3, rows: 2, first: 'acc', final: 'pol_arm', rooms: [
+    { id: 'acc', n: 'Accueil', x: 0, y: 0, e: 0, enc: 'pol_acc' }, { id: 'bur', n: 'Bureaux', x: 1, y: 0, e: 2, enc: 'pol_bur' }, { id: 'rad', n: 'Salle radio', x: 2, y: 0, e: 2, enc: 'pol_rad' },
+    { id: 'cel', n: 'Cellules', x: 0, y: 1, e: 2, enc: 'pol_cel' }, { id: 'pre', n: 'Salle des preuves', x: 1, y: 1, e: 2, enc: 'pol_pre' }, { id: 'arm', n: 'Armurerie', x: 2, y: 1, e: 3, enc: 'pol_arm', need: 'clef_armurerie' }] },
+  hospital: { n: 'Hôpital', cols: 3, rows: 2, first: 'urg', final: 'hop_res', rooms: [
+    { id: 'urg', n: 'Urgences', x: 0, y: 0, e: 0, enc: 'hop_urg', bed: 1 }, { id: 'cou', n: 'Couloir', x: 1, y: 0, e: 1, enc: 'hop_cou' }, { id: 'pha', n: 'Pharmacie', x: 2, y: 0, e: 2, enc: 'hop_pha' },
+    { id: 'cha', n: 'Chambres', x: 0, y: 1, e: 2, enc: 'hop_cha' }, { id: 'blo', n: 'Bloc opératoire', x: 1, y: 1, e: 3, enc: 'hop_blo' }, { id: 'res', n: 'Réserve médicale', x: 2, y: 1, e: 3, enc: 'hop_res', need: 'badge_medical' }] },
+  mall: { n: 'Centre commercial', cols: 3, rows: 3, first: 'par', final: 'mal_dir', rooms: [
+    { id: 'par', n: 'Parvis', x: 0, y: 0, e: 0, enc: 'mal_par' }, { id: 'gal', n: 'Galerie nord', x: 1, y: 0, e: 2, enc: 'mal_gal' }, { id: 'dir', n: 'Direction', x: 2, y: 0, e: 3, enc: 'mal_dir', need: 'cle_direction' },
+    { id: 'sup', n: 'Supérette', x: 0, y: 1, e: 2, enc: 'mal_sup' }, { id: 'pla', n: 'Place centrale', x: 1, y: 1, e: 2, enc: 'mal_pla' }, { id: 'bij', n: 'Bijouterie', x: 2, y: 1, e: 3, enc: 'mal_bij' },
+    { id: 'pk', n: 'Parking souterrain', x: 1, y: 2, e: 3, enc: 'mal_pk' }] }
+};
+
+/* ============================ ÉTAT ============================ */
+let S = null;          // état sérialisable
+let ents = [];         // entités statiques (cases ou groupes 2x2)
+let grid = [];
+let selId = null;
+let curInt = null;     // entité dont l'intérieur est ouvert
+let rates = {}, regen = .7;
+let busy = false;
+
+function newState() {
+  const e = {};
+  return { cls: null, res: { energy: 24, scrap: 15, gold: 5, wood: 0, stone: 0, steel: 0, food: 0, tech: 0 }, fat: 0, inv: { medkit: 1 }, skills: [], sp: 1, buffs: [], flags: {}, done: {}, rep: { fer: 0, tec: 0, mil: 0, nom: 0 }, e, int: {}, log: [], c: { rev: 0, entered: 0, cleared: 0 }, t: 0, bedAt: -999 };
+}
+
+/* ============================ MONDE ============================ */
+function buildWorld() {
+  ents = []; grid = Array.from({ length: H }, () => Array(W).fill(-1));
+  const big = { A: 'apartment', W: 'warehouse', I: 'factory', P: 'police', H: 'hospital', C: 'mall' };
+  const one = { '.': 'prairie', f: 'sforest', F: 'bforest', h: 'hills', M: 'mount', '~': 'water', '=': 'street', a: 'house', s: 'shop', w: 'workshop', '@': 'bunker', B: 'bridge' };
+  const add = (kind, x, y, w, h) => {
+    const e = { id: ents.length, kind, x, y, w, h, cells: [], enc: ENC_AT[x + ',' + y] || null, gold: GOLD_AT.includes(x + ',' + y) };
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { grid[y + j][x + i] = e.id; e.cells.push([x + i, y + j]); }
+    ents.push(e);
+  };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const c = ROWS[y][x];
+    if (c === 'x' || grid[y][x] !== -1) continue;
+    if (big[c]) add(big[c], x, y, 2, 2); else add(one[c], x, y, 1, 1);
+  }
+}
+function initEntState() {
+  S.e = {};
+  ents.forEach(e => { S.e[e.id] = { r: 0, lvl: 0, m: 0, gf: 0 }; });
+  const bunker = ents.find(e => e.kind === 'bunker');
+  S.e[bunker.id].r = 1;
+  ents.filter(e => e.gold && !e.enc).forEach(e => { S.e[e.id].gf = 1; });
+}
+const entAt = (x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? null : ents[grid[y][x]];
+const isBarrier = e => e.kind === 'water' || (e.kind === 'bridge' && S.e[e.id].lvl < 1);
+function isAdj(e) {
+  if (S.e[e.id].r === 1) return false;
+  for (const [cx, cy] of e.cells) for (const [dx, dy] of N4) {
+    const n = entAt(cx + dx, cy + dy);
+    if (n && n !== e && S.e[n.id].r === 1 && !isBarrier(n)) return true;
+  }
+  return false;
+}
+function isAlive(e) {
+  const st = S.e[e.id], k = e.kind;
+  if (k === 'street' || k === 'bridge') return st.lvl > 0;
+  if (BLD.has(k) || SPEC.has(k)) return st.m === 2;
+  if (NAT.has(k)) return st.lvl > 0;
+  return k === 'bunker';
+}
+const exploitKey = e => (NAT.has(e.kind) && e.gold && S.e[e.id].gf) ? 'gold' : e.kind;
+
+/* ============================ EFFETS ============================ */
+function fx(k) {
+  let v = 0;
+  S.skills.forEach(id => { const s = SKB[id]; if (s && s.fx && s.fx[k]) v += s.fx[k]; });
+  S.buffs.forEach(id => { const b = BF[id]; if (b && b.fx && b.fx[k]) v += b.fx[k]; });
+  FA.forEach(f => { if (S.rep[f.id] >= 3 && f.fx[k]) v += f.fx[k]; });
+  return v;
+}
+function statTotal(s) {
+  let v = CL[S.cls].st[s];
+  S.skills.forEach(id => { const k = SKB[id]; if (k && k.st && k.st[s]) v += k.st[s]; });
+  S.buffs.forEach(id => { const b = BF[id]; if (b && b.st && b.st[s]) v += b.st[s]; });
+  return v;
+}
+const classBonus = s => (CL[S.cls].bonus[s] || 0);
+const fatMalus = () => S.fat >= 80 ? 4 : S.fat >= 60 ? 2 : 0;
+const emax = () => 40 + fx('emax');
+function streetScore() { let n = 0; ents.forEach(e => { if (e.kind === 'street') n += S.e[e.id].lvl; }); return n; }
+function exploreCost(e) {
+  let c = XC[e.kind];
+  if (S.cls === 'eclaireur') c -= 1;
+  const sc = streetScore(); c -= (sc >= 10 ? 1 : 0) + (sc >= 28 ? 1 : 0);
+  return Math.max(1, c);
+}
+function recEnergy(e) {
+  let c = REC[e.kind].e;
+  if (S.cls === 'guerrier' && e.w === 2) c -= 1;
+  return Math.max(1, c);
+}
+function prodOf(e) {
+  const st = S.e[e.id], k = e.kind; let p = null, cat = false;
+  if (k === 'street' && st.lvl > 0) p = ST_P[st.lvl];
+  else if (BLD.has(k) && st.m === 2) { p = REFIT[k].p; cat = true; }
+  else if (SPEC.has(k) && st.m === 2) p = SPEC_P[k];
+  else if (NAT.has(k) && st.lvl > 0) { const x = EXPL[exploitKey(e)]; p = { [x.r]: x.p[st.lvl - 1] }; cat = !!x.mine; }
+  else if (k === 'bridge' && st.lvl > 0) p = BRIDGE_P;
+  if (!p) return null;
+  let m = 1;
+  if (cat) m += (S.cls === 'techno' ? .25 : 0) + fx('cat');
+  const o = {}; for (const r in p) o[r] = p[r] * m; return o;
+}
+function recalc() {
+  rates = {}; let n = 0;
+  ents.forEach(e => { if (S.e[e.id].r !== 1) return; const p = prodOf(e); if (!p) return; n++; for (const k in p) rates[k] = (rates[k] || 0) + p[k]; });
+  regen = .7 + Math.min(1.2, .03 * n) + fx('regen');
+}
+const coordOf = e => {
+  const a = String.fromCharCode(65 + e.x) + (e.y + 1);
+  return e.w > 1 ? a + '–' + String.fromCharCode(65 + e.x + e.w - 1) + (e.y + e.h) : a;
+};
+
+/* ============================ ILLUSTRATIONS ============================ */
+function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const rc = (x, y, w, h, f, x_ = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" ${x_}/>`;
+const pg = (p, f) => `<polygon points="${p}" fill="${f}"/>`;
+const ci = (x, y, r, f, o = 1) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" opacity="${o}"/>`;
+const ln = (d, c, w = 1.2) => `<path d="${d}" stroke="${c}" stroke-width="${w}" fill="none" stroke-linecap="round"/>`;
+const sv = (n, inner) => `<svg viewBox="0 0 ${n} ${n}" preserveAspectRatio="none" aria-hidden="true">${inner}</svg>`;
+function debris(R, n, S_, cols) { let s = ''; for (let i = 0; i < n; i++) { const x = R() * S_, y = R() * S_, w = 2 + R() * 6, h = 1.5 + R() * 4; s += `<polygon points="${x.toFixed(1)},${y.toFixed(1)} ${(x + w).toFixed(1)},${(y + R() * 2).toFixed(1)} ${(x + w * .7).toFixed(1)},${(y + h).toFixed(1)} ${(x - 1).toFixed(1)},${(y + h * .8).toFixed(1)}" fill="${cols[i % cols.length]}"/>`; } return s; }
+function tufts(R, n, col) { let s = ''; for (let i = 0; i < n; i++) { const x = 4 + R() * 56, y = 8 + R() * 52; s += `<path d="M${x.toFixed(1)} ${y.toFixed(1)}l-2-5M${x.toFixed(1)} ${y.toFixed(1)}l0-6M${x.toFixed(1)} ${y.toFixed(1)}l2-5" stroke="${col}" stroke-width="1.3" fill="none" stroke-linecap="round"/>`; } return s; }
+function tree(x, y, r, c1, c2) { return rc(x - 1.5, y, 3, r * .8, '#4a3a2c') + ci(x, y, r, c1) + ci(x - r * .3, y - r * .3, r * .55, c2); }
+const lotArt = (R, n, extra = '') => rc(0, 0, n, n, '#2f3439') + debris(R, n > 64 ? 40 : 18, n, ['#454b52', '#3a4046', '#5a4a3d', '#6a6e72']) + extra;
+
+function art(e) {
+  const st = S.e[e.id], R = rng(e.x * 97 + e.y * 31 + 3), al = isAlive(e), k = e.kind;
+  const ground = '#2f3439';
+  switch (k) {
+    case 'prairie': return sv(64, rc(0, 0, 64, 64, '#43543a') + tufts(R, 11, '#7da562') + ovl(exploitKey(e), st));
+    case 'sforest': return sv(64, rc(0, 0, 64, 64, '#364a36') + tree(16, 26, 9, '#2f5a3a', '#3f7048') + tree(44, 24, 8, '#2f5a3a', '#3f7048') + tree(30, 46, 10, '#2d5236', '#3d6a45') + ovl('sforest', st));
+    case 'bforest': { let s = rc(0, 0, 64, 64, '#2c3f2e'); [[12, 16, 8], [32, 12, 8], [52, 18, 8], [20, 34, 9], [44, 36, 9], [10, 52, 8], [32, 52, 9], [54, 54, 8]].forEach((t, i) => s += tree(t[0], t[1], t[2], i % 2 ? '#2a4d34' : '#26452f', '#3b6542')); return sv(64, s + ovl('bforest', st)); }
+    case 'hills': return sv(64, rc(0, 0, 64, 64, '#4a463f') + `<path d="M2 50Q14 26 30 42Q42 26 62 50z" fill="#6c665d"/><path d="M14 56Q26 40 40 52Q48 44 62 56z" fill="#7d776e"/>` + (st.gf ? ci(22, 44, 2.4, '#e2b544') + ci(30, 47, 1.8, '#e2b544') + ci(42, 40, 2.2, '#e2b544') : '') + ovl(exploitKey(e), st));
+    case 'mount': return sv(64, rc(0, 0, 64, 64, '#3b4148') + pg('2,60 24,14 46,60', '#59616b') + pg('24,14 31,30 24,26 17,32', '#d5dce1') + pg('30,60 46,28 62,60', '#4a525b') + pg('46,28 50,36 46,34 42,38', '#c3cbd0') + (st.gf ? ci(40, 52, 2.2, '#e2b544') + ci(48, 55, 1.8, '#e2b544') : '') + ovl(exploitKey(e), st));
+    case 'water': return sv(64, rc(0, 0, 64, 64, '#24495b') + ln('M4 14q6-4 12 0t12 0t12 0t12 0', '#5e9bb5', 1.5) + ln('M-2 34q6-4 12 0t12 0t12 0t12 0t12 0', '#4d8399', 1.5) + ln('M8 54q6-4 12 0t12 0t12 0t12 0', '#5e9bb5', 1.5));
+    case 'bunker': return sv(64, rc(0, 0, 64, 64, '#2e3236') + rc(10, 10, 44, 44, '#4a5056') + rc(10, 10, 44, 3, '#5d646a') + ci(32, 32, 14, '#2b3035') + `<circle cx="32" cy="32" r="14" fill="none" stroke="#8a9096" stroke-width="2.5"/>` + ln('M22 32h20M32 22v20', '#8a9096', 2.5) + ci(32, 32, 3, '#6b7279') + ci(47, 17, 2.6, '#8cc08f') + `<text x="14" y="51" font-family="IBM Plex Mono,monospace" font-size="7" font-weight="600" fill="#9ca4a2">B7</text>`);
+    case 'bridge': {
+      let s = rc(0, 0, 64, 64, '#24495b') + ln('M4 12q6-4 12 0t12 0t12 0t12 0', '#5e9bb5', 1.5) + ln('M8 52q6-4 12 0t12 0t12 0t12 0', '#5e9bb5', 1.5);
+      if (st.lvl > 0) s += rc(0, 25, 64, 14, '#7c6c58') + rc(0, 25, 64, 2.5, '#96856f') + rc(0, 36.5, 64, 2.5, '#5f5142') + [8, 20, 32, 44, 56].map(x => rc(x, 26, 1.4, 12, '#5f5142')).join('') + rc(0, 20, 64, 2, '#aeb6bb') + [4, 20, 36, 52].map(x => rc(x, 20, 2, 8, '#aeb6bb')).join('') + ci(20, 18, 2, '#f2bf5a') + ci(52, 18, 2, '#f2bf5a');
+      else s += rc(0, 25, 17, 14, '#6b5d4c') + rc(0, 25, 17, 2.5, '#85735f') + rc(47, 25, 17, 14, '#6b5d4c') + rc(47, 25, 17, 2.5, '#85735f') + pg('17,25 24,32 17,39', '#6b5d4c') + pg('47,25 41,33 47,39', '#6b5d4c') + `<rect x="24" y="46" width="14" height="3" fill="#5f5142" transform="rotate(-18 31 47)"/><rect x="30" y="52" width="12" height="3" fill="#4d4235" transform="rotate(12 36 53)"/>` + ln('M4 20v5M12 20v5', '#7d868b', 1.6);
+      return sv(64, s);
+    }
+    case 'street': return sv(64, streetArt(e, st, R));
+    case 'house': case 'shop': case 'workshop': return sv(64, smallBld(k, st, R, al));
+    default: return sv(128, bigBld(k, st, R, al));
+  }
+}
+function streetArt(e, st, R) {
+  const con = N4.map(([dx, dy]) => { const x = e.x + dx, y = e.y + dy; if (x < 0 || y < 0 || x >= W || y >= H) return true; const n = entAt(x, y); return n.kind === 'street' || n.kind === 'bridge'; });
+  const lv = st.lvl, wd = [20, 20, 24, 28][lv], c = ['#3b3936', '#8b6d47', '#3c4146', '#2b2f33'][lv], h = wd / 2;
+  let s = rc(0, 0, 64, 64, '#2f3439') + rc(32 - h, 32 - h, wd, wd, c);
+  if (con[0]) s += rc(32 - h, 0, wd, 32, c);
+  if (con[2]) s += rc(32 - h, 32, wd, 32, c);
+  if (con[1]) s += rc(32, 32 - h, 32, wd, c);
+  if (con[3]) s += rc(0, 32 - h, 32, wd, c);
+  if (lv === 0) {
+    s += debris(R, 12, 64, ['#4a4845', '#5b5650', '#2a2927']) + ln('M10 30l8 4 6-3M40 36l7-4', '#1b1a19', 1.1);
+    if (R() < .3) s += rc(14, 36, 14, 7, '#7a4b3a') + rc(17, 37, 7, 3, '#2a3036');
+  } else if (lv === 1) {
+    s += ci(14, 20, 1.4, '#a88860') + ci(48, 44, 1.6, '#6f5535') + ci(30, 52, 1.2, '#a88860');
+    if (con[0]) s += rc(32 - h, 0, 2.4, 32, '#6f5535'); if (con[2]) s += rc(32 - h, 32, 2.4, 32, '#6f5535');
+    if (con[1]) s += rc(32, 32 - h, 32, 2.4, '#6f5535'); if (con[3]) s += rc(0, 32 - h, 32, 2.4, '#6f5535');
+  } else if (lv === 2) {
+    const d = '#d6d0c0';
+    if (con[0] || con[2]) [2, 16, 36, 50].forEach(y => { if ((y < 32 && con[0]) || (y >= 32 && con[2])) s += rc(31, y, 2, 7, d); });
+    if (con[1] || con[3]) [2, 16, 36, 50].forEach(x => { if ((x < 32 && con[3]) || (x >= 32 && con[1])) s += rc(x, 31, 7, 2, d); });
+  } else {
+    const y = '#e2b544';
+    if (con[0]) s += rc(31, 0, .9, 32 - h, y) + rc(32.4, 0, .9, 32 - h, y); if (con[2]) s += rc(31, 32 + h, .9, 32 - h, y) + rc(32.4, 32 + h, .9, 32 - h, y);
+    if (con[3]) s += rc(0, 31, 32 - h, .9, y) + rc(0, 32.4, 32 - h, .9, y); if (con[1]) s += rc(32 + h, 31, 32 - h, .9, y) + rc(32 + h, 32.4, 32 - h, .9, y);
+    s += ci(32 - h - 3, 32 - h - 3, 2.2, '#f2bf5a') + ci(32 + h + 3, 32 + h + 3, 2.2, '#f2bf5a');
+  }
+  return s;
+}
+function ovl(key, st) {
+  if (st.lvl < 1) return '';
+  const o = {
+    prairie: () => rc(26, 34, 34, 24, '#5b4a32') + [0, 1, 2].map(i => `<path d="M28 ${40 + i * 6}h30" stroke="#9fcf7a" stroke-width="2.2" stroke-dasharray="2 2"/>`).join(''),
+    sforest: () => rc(24, 44, 34, 14, '#8a6a45') + ci(40, 38, 8, '#aeb6bb') + ci(40, 38, 2.4, '#333') + rc(26, 46, 30, 2, '#6b5236'),
+    bforest: () => rc(24, 44, 34, 14, '#8a6a45') + ci(40, 38, 8, '#aeb6bb') + ci(40, 38, 2.4, '#333') + rc(26, 46, 30, 2, '#6b5236'),
+    hills: () => rc(26, 46, 34, 12, '#8a847b') + rc(32, 38, 26, 8, '#9b958b') + rc(40, 31, 16, 7, '#aaa49a'),
+    mount: () => `<path d="M28 60V44a12 12 0 0124 0V60z" fill="#15181b"/>` + rc(26, 42, 4, 18, '#8a6a45') + rc(50, 42, 4, 18, '#8a6a45') + rc(26, 40, 28, 4, '#8a6a45'),
+    gold: () => `<path d="M28 60V44a12 12 0 0124 0V60z" fill="#15181b"/>` + rc(26, 42, 4, 18, '#8a6a45') + rc(50, 42, 4, 18, '#8a6a45') + rc(26, 40, 28, 4, '#8a6a45') + ci(36, 56, 2.4, '#e2b544') + ci(44, 54, 2, '#e2b544') + ci(41, 58, 1.8, '#f2cf6a')
+  }[key];
+  return o ? o() : '';
+}
+function smallBld(k, st, R, al) {
+  if (st.m === 1) return lotArt(R, 64, rc(10, 46, 24, 5, '#555b61') + rc(38, 50, 18, 4, '#4c5258'));
+  let s = rc(0, 0, 64, 64, '#2f3439') + rc(6, 54, 52, 3, '#3a4046');
+  if (k === 'house') {
+    s += rc(14, 28, 36, 26, al ? '#a2968a' : '#666b70') + pg('9,30 32,9 55,30', al ? '#9a4f3a' : '#5d4037');
+    if (!al) s += pg('26,12 40,19 35,28 23,22', '#1a1d20') + debris(R, 6, 64, ['#5d4037', '#454b52']) + ln('M18 34l6 8-3 6', '#2a2e32', 1);
+    s += rc(28, 38, 8, 16, '#2b2118') + rc(18, 36, 7, 8, al ? '#f2bf5a' : '#14181b') + rc(40, 36, 7, 8, al ? '#f2bf5a' : '#14181b');
+    if (al) s += rc(42, 12, 6, 12, '#7a5a4a') + ci(46, 8, 3, '#9aa0a5', .6) + ci(50, 4, 2.4, '#9aa0a5', .4) + ci(20, 54, 3, '#6fa36a') + ci(46, 55, 3.4, '#6fa36a');
+  } else if (k === 'shop') {
+    s += rc(10, 26, 44, 28, al ? '#8d8479' : '#62676c');
+    for (let i = 0; i < 6; i++) s += rc(10 + i * 7.34, 20, 7.34, 10, i % 2 ? (al ? '#e6dfd0' : '#8b857b') : (al ? '#b9533a' : '#6b4a40'));
+    if (!al) s += pg('10,30 17,30 14,36', '#2f3439') + pg('38,30 46,30 43,35', '#2f3439') + debris(R, 5, 64, ['#4a5057']);
+    s += rc(15, 34, 22, 14, al ? '#f2bf5a' : '#14181b') + rc(41, 34, 9, 20, '#2b2118') + (al ? '' : ln('M18 36l8 8 6-6', '#3a4046', 1));
+    s += rc(16, 14, 26, 6, al ? '#e2b544' : '#5a5545');
+  } else {
+    s += rc(10, 28, 44, 26, al ? '#8d8479' : '#62676c') + pg('10,28 10,18 22,26 22,18 34,26 34,18 46,26 46,18 54,24 54,28', al ? '#7a5a4a' : '#4f4640');
+    s += rc(44, 6, 7, 22, '#7a4b3a');
+    if (!al) s += pg('44,6 51,6 48,12 44,10', '#2f3439') + debris(R, 6, 64, ['#4a5057', '#6a4a3a']);
+    s += ci(22, 42, 7, '#2f3439') + `<circle cx="22" cy="42" r="7" fill="none" stroke="${al ? '#c8b98a' : '#7a7468'}" stroke-width="2.4" stroke-dasharray="3 2"/>` + rc(36, 38, 10, 16, al ? '#f2bf5a' : '#14181b');
+    if (al) s += ci(48, 3, 3, '#9aa0a5', .6) + ci(52, -1, 3, '#9aa0a5', .4);
+  }
+  return s;
+}
+function bigBld(k, st, R, al) {
+  if (st.m === 1) return lotArt(R, 128, rc(20, 90, 44, 9, '#555b61') + rc(72, 98, 36, 7, '#4c5258') + rc(40, 70, 28, 6, '#5a4a3d'));
+  let s = rc(0, 0, 128, 128, '#2f3439') + rc(8, 114, 112, 4, '#3a4046');
+  const lit = '#f2bf5a', dk = '#14181b';
+  if (k === 'apartment') {
+    s += rc(16, 16, 96, 98, al ? '#9a8f7e' : '#666b70') + rc(12, 12, 104, 7, al ? '#6f6659' : '#4a4f55');
+    for (let j = 0; j < 5; j++) for (let i = 0; i < 4; i++) s += rc(26 + i * 21, 28 + j * 17, 13, 11, al && R() < .6 ? lit : dk);
+    if (!al) s += pg('82,12 116,12 116,50 102,40 92,26', '#2f3439') + pg('94,30 116,50 116,60 98,48', '#1a1d20') + debris(R, 16, 128, ['#4a4f55', '#6a6e72', '#5d4037']) + ln('M30 60l10 14-4 10M60 90l12 8', '#2a2e32', 1.4);
+    else s += ci(30, 12, 5, '#6fa36a') + ci(46, 11, 4, '#7bb376') + ci(100, 12, 5, '#6fa36a') + rc(54, 96, 20, 18, '#2b2118');
+    if (!al) s += rc(54, 96, 20, 18, '#1b1510');
+  } else if (k === 'warehouse') {
+    s += rc(10, 46, 108, 68, al ? '#8a8076' : '#6d655d') + pg('10,46 10,30 38,46 38,30 66,46 66,30 94,46 94,30 118,46', al ? '#7a5a4a' : '#4f4640');
+    s += rc(44, 68, 40, 46, al ? '#4a4540' : '#2f2f2f');
+    for (let i = 0; i < 6; i++) s += rc(44, 72 + i * 7, 40, 1.4, '#1b1b1b');
+    if (al) s += rc(44, 68, 40, 46, lit, 'opacity=".25"') + rc(14, 98, 18, 16, '#9a7a4a') + rc(34, 104, 14, 10, '#8a6a3a') + rc(96, 96, 16, 18, '#9a7a4a');
+    else s += pg('60,30 94,46 76,50 62,40', '#14181b') + debris(R, 18, 128, ['#4a4f55', '#6a4a3a', '#5a5a5a']) + ln('M20 60l10 12-4 14M100 66l-8 14', '#2a2e32', 1.4);
+  } else if (k === 'factory') {
+    s += rc(12, 52, 82, 62, al ? '#7a7f84' : '#5d6369') + rc(94, 70, 26, 44, al ? '#6a6f74' : '#4d5359') + rc(24, 14, 13, 42, '#7a4b3a') + rc(54, al ? 24 : 40, 11, al ? 32 : 16, '#7a4b3a');
+    s += rc(22, 12, 17, 4, '#5d382c');
+    if (al) s += ci(31, 6, 7, '#9aa0a5', .55) + ci(40, 0, 6, '#9aa0a5', .4) + ci(60, 14, 6, '#9aa0a5', .5);
+    else s += pg('54,40 65,40 62,46 56,44', '#2f3439') + debris(R, 14, 128, ['#4a4f55', '#7a4b3a', '#6a6e72']);
+    for (let i = 0; i < 4; i++) s += rc(20 + i * 18, 64, 12, 10, al ? lit : dk);
+    s += rc(36, 90, 24, 24, al ? '#3b3f44' : '#22262a') + (al ? '' : ln('M20 80l10 8-6 10', '#2a2e32', 1.3));
+    s += `<circle cx="107" cy="84" r="7" fill="none" stroke="${al ? '#c8b98a' : '#7a7468'}" stroke-width="2.6" stroke-dasharray="4 3"/>`;
+  } else if (k === 'police') {
+    s += rc(14, 28, 100, 86, al ? '#5d7790' : '#4f6173') + rc(10, 22, 108, 9, '#394654') + rc(54, 76, 20, 38, '#222a32');
+    for (let i = 0; i < 4; i++) s += rc(22 + i * 24, 40, 14, 12, al ? '#8fc0ee' : dk) + (i < 1 || i > 2 ? rc(22 + i * 24, 84, 14, 12, al ? '#8fc0ee' : dk) : '');
+    s += `<text x="64" y="68" text-anchor="middle" font-family="IBM Plex Mono,monospace" font-weight="600" font-size="11" fill="#e9e4d8">POLICE</text>`;
+    s += pg('64,4 67,13 77,13 69,19 72,28 64,22 56,28 59,19 51,13 61,13', '#e2b544');
+    if (!al) s += pg('96,22 118,22 118,50 108,40', '#2f3439') + debris(R, 12, 128, ['#4a4f55', '#6a6e72']) + ln('M30 62l10 12M84 90l10 8', '#1d2228', 1.4);
+  } else if (k === 'hospital') {
+    s += rc(14, 28, 100, 86, al ? '#c4cccd' : '#a0a8aa') + rc(10, 22, 108, 9, '#7d8689') + rc(54, 78, 20, 36, '#3a4348');
+    for (let i = 0; i < 4; i++) s += rc(22 + i * 24, 38, 14, 11, al ? lit : '#2a3236') + (i < 1 || i > 2 ? rc(22 + i * 24, 86, 14, 11, al ? lit : '#2a3236') : '');
+    s += rc(58, 50, 12, 28, '#d65a4a') + rc(50, 58, 28, 12, '#d65a4a') + `<text x="64" y="104" text-anchor="middle" font-family="IBM Plex Mono,monospace" font-weight="600" font-size="9" fill="#3a4348">URGENCES</text>`;
+    if (!al) s += pg('98,22 118,22 118,48 108,38', '#2f3439') + debris(R, 12, 128, ['#6a6e72', '#8a9093']) + ln('M30 56l8 12M92 70l8 12', '#5a6266', 1.4);
+  } else if (k === 'mall') {
+    s += rc(8, 36, 112, 78, al ? '#a89674' : '#857660');
+    for (let i = 0; i < 8; i++) s += rc(8 + i * 14, 36, 14, 14, i % 2 ? (al ? '#e6dfd0' : '#8b857b') : (al ? '#b9533a' : '#6b4a40'));
+    s += rc(30, 14, 68, 22, al ? '#4a4338' : '#3a3834') + `<text x="64" y="30" text-anchor="middle" font-family="Big Shoulders Stencil Display,Impact,sans-serif" font-weight="900" font-size="17" fill="${al ? '#f2cf6a' : '#8a7a50'}">CENTRE</text>`;
+    for (let i = 0; i < 4; i++) s += rc(16 + i * 25, 60, 20, 34, al ? lit : dk);
+    s += rc(54, 94, 20, 20, '#2b2118');
+    if (!al) s += pg('94,36 120,36 120,60 108,50', '#2f3439') + debris(R, 16, 128, ['#4a4f55', '#6a6e72', '#6a4a3a']) + ln('M20 66l10 14M66 70l8 16', '#1b1a19', 1.3);
+  }
+  return s;
+}
+
+/* ============================ AFFICHAGE : CARTE ============================ */
+let selEl = null;
+function buildDOM() {
+  const map = $('#map'); map.innerHTML = '';
+  for (let i = 0; i < W; i++) { const a = document.createElement('span'); a.className = 'ax'; a.style.left = `calc(26px + ${i + .5} * var(--cell))`; a.style.top = '11px'; a.textContent = String.fromCharCode(65 + i); map.appendChild(a); }
+  for (let j = 0; j < H; j++) { const a = document.createElement('span'); a.className = 'ax'; a.style.top = `calc(26px + ${j + .5} * var(--cell))`; a.style.left = '11px'; a.textContent = j + 1; map.appendChild(a); }
+  ents.forEach(e => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.dataset.id = e.id;
+    b.style.gridColumn = (e.x + 1) + ' / span ' + e.w; b.style.gridRow = (e.y + 1) + ' / span ' + e.h;
+    b.innerHTML = '<span class="art"></span><span class="mk"></span><span class="lv"></span><span class="cost"></span>';
+    e.el = b; e.artEl = b.firstChild; e.mk = b.children[1]; e.lv = b.children[2]; e.cost = b.children[3];
+    e._k = null;
+    map.appendChild(b);
+  });
+}
+function paint(e) {
+  const st = S.e[e.id], rev = st.r === 1, adj = !rev && isAdj(e);
+  let c = 'cell k-' + e.kind;
+  if (rev) c += ' rev' + (isAlive(e) ? ' alive' : ''); else if (adj) c += ' adj'; else c += ' unk';
+  if (selId === e.id) c += ' sel';
+  if (e._just) c += ' just';
+  e.el.className = c;
+  if (rev || adj) {
+    const key = st.lvl + '.' + st.m + '.' + st.gf;
+    if (e._k !== key) { e.artEl.innerHTML = art(e); e._k = key; }
+  }
+  e.el.disabled = !(rev || adj);
+  e.el.tabIndex = (rev || adj) ? 0 : -1;
+  if (adj) {
+    const cost = exploreCost(e);
+    e.cost.innerHTML = `<svg class="ic r-energy"><use href="#i-energy"/></svg>${cost}`;
+    e.cost.classList.toggle('no', S.res.energy < cost);
+    e.el.setAttribute('aria-label', `Case ${coordOf(e)} inexplorée, coût ${cost} énergie`);
+  } else if (rev) {
+    e.el.setAttribute('aria-label', `${nameOf(e)}, case ${coordOf(e)}`);
+  } else e.el.setAttribute('aria-hidden', 'true');
+  if (rev) e.el.removeAttribute('aria-hidden');
+  // niveau
+  let lv = '';
+  if (rev && st.lvl > 0 && (e.kind === 'street' || NAT.has(e.kind))) lv = 'N' + st.lvl;
+  e.lv.textContent = lv; e.lv.classList.toggle('on', !!lv);
+  // marqueur de rencontre
+  let mk = '';
+  if (rev) {
+    if (e.enc && !S.done[e.enc]) { const t = ENC[e.enc].t; mk = t === 'story' ? 'story' : t === 'merchant' ? 'merchant' : (ENC[e.enc].k === 'Danger' ? 'danger' : 'chall'); }
+    else if (e.enc && ENC[e.enc].t === 'merchant') mk = 'merchant';
+  }
+  e.mk.className = 'mk' + (mk ? ' on ' + mk : '');
+  e.mk.textContent = mk === 'story' ? 'i' : mk === 'danger' ? '!' : mk === 'merchant' ? '$' : mk ? '?' : '';
+}
+function revealWater() { ents.forEach(e => { if (e.kind === 'water' && S.e[e.id].r !== 1 && isAdj(e)) S.e[e.id].r = 1; }); }
+function paintAll() { revealWater(); ents.forEach(paint); }
+function nameOf(e) {
+  const st = S.e[e.id], k = e.kind;
+  if (k === 'street') return ST_N[st.lvl];
+  if (k === 'bridge') return st.lvl ? 'Pont du Nord réparé' : 'Pont du Nord effondré';
+  if (BLD.has(k) && st.m === 2) return REFIT[k].n;
+  if (BLD.has(k) && st.m === 1) return 'Terrain déblayé';
+  if (NAT.has(k) && st.lvl > 0) return EXPL[exploitKey(e)].n;
+  return KIND[k];
+}
+function stateOf(e) {
+  const st = S.e[e.id], k = e.kind;
+  if (k === 'bunker') return ['Base', true];
+  if (SPEC.has(k)) return st.m === 2 ? ['Sécurisé', true] : ['Révélé', false];
+  if (isAlive(e)) return [k === 'street' ? 'Restaurée' : k === 'bridge' ? 'Réparé' : 'Exploité', true];
+  if (BLD.has(k) && st.m === 1) return ['Recyclée', false];
+  return ['Révélée', false];
+}
+function centerOnBunker() { const b = ents.find(e => e.kind === 'bunker'); view(b, true); }
+function view(e, force) {
+  const wrap = $('#mapWrap'), sheet = $('#sheet');
+  const abs = getComputedStyle(sheet).position === 'absolute';
+  const sheetH = (abs && sheet.classList.contains('open')) ? sheet.offsetHeight + 16 : 0;
+  const el = e.el, cx = el.offsetLeft + el.offsetWidth / 2, cy = el.offsetTop + el.offsetHeight / 2;
+  const vw = wrap.clientWidth, vh = wrap.clientHeight - sheetH, l = wrap.scrollLeft, t = wrap.scrollTop, m = 64;
+  let nl = l, nt = t;
+  if (force || cx < l + m || cx > l + vw - m) nl = cx - vw / 2;
+  if (force || cy < t + m || cy > t + vh - m) nt = cy - vh / 2;
+  if (nl !== l || nt !== t) wrap.scrollTo({ left: Math.max(0, nl), top: Math.max(0, nt), behavior: force ? 'auto' : 'smooth' });
+}
+
+/* ============================ AFFICHAGE : RESSOURCES ============================ */
+const lastV = {};
+function renderRes() {
+  const em = emax();
+  $('#emax').textContent = em;
+  $('#ebar').style.width = (S.res.energy / em * 100) + '%';
+  RK.forEach(k => {
+    const v = Math.floor(S.res[k]), el = $('#v-' + k); if (!el) return;
+    if (lastV[k] !== v) {
+      el.textContent = v;
+      if (lastV[k] != null && v > lastV[k]) { const p = $('#res-' + k) || $('#energy'); if (p) { p.classList.remove('up'); void p.offsetWidth; p.classList.add('up'); } }
+      lastV[k] = v;
+    }
+  });
+  const rt = k => (rates[k] > 0 ? '+' + fr(rates[k]) + '/s' : ' ');
+  $('#r-scrap').textContent = rt('scrap'); $('#r-gold').textContent = rt('gold');
+  $('#r-energy').textContent = '+' + fr(regen, 1) + '/s';
+  ['wood', 'stone', 'steel', 'food', 'tech'].forEach(k => { $('#res-' + k).title = RN[k][0].toUpperCase() + RN[k].slice(1) + (rates[k] > 0 ? ' · +' + fr(rates[k]) + '/s' : ''); });
+}
+function renderFat() {
+  const f = Math.round(S.fat), m = fatMalus();
+  const st = f < 20 ? 'Frais' : f < 60 ? 'Marqué' : f < 80 ? 'Fatigué' : 'Épuisé';
+  $('#fbar').style.width = f + '%';
+  $('#fbar').style.background = f >= 60 ? 'var(--danger)' : f >= 40 ? 'var(--gold)' : 'var(--life)';
+  const fv = $('#fv'); fv.textContent = f + ' % · ' + st + (m ? ' (−' + m + ')' : ''); fv.classList.toggle('bad', m > 0);
+}
+function goal() {
+  const c = S.c, streets = ents.filter(e => e.kind === 'street' && S.e[e.id].lvl > 0).length;
+  const ruins = ents.filter(e => BLD.has(e.kind) && S.e[e.id].m > 0).length;
+  if (c.rev < 5) return ['Explore autour du bunker', Math.min(c.rev, 5) + '/5 cases'];
+  if (ruins < 1) return ['Recycle ou réfectionne une ruine', ''];
+  if (streets < 1) return ['Restaure une rue', ''];
+  if (c.entered < 1) return ['Entre dans un bâtiment spécial', 'Hôpital, commissariat ou centre commercial'];
+  if (c.cleared < 1) return ['Sécurise un bâtiment spécial', 'Fouille toutes ses salles'];
+  const br = ents.find(e => e.kind === 'bridge');
+  if (S.e[br.id].lvl < 1) return ['Répare le pont du Nord', S.flags.radio ? 'Signal reçu' : ''];
+  if (!S.flags.factions) return ['Rejoins le Relais Est', 'Traverse le pont'];
+  return ['Démo complète : explore librement', 'Factions, mines, reste de la carte'];
+}
+function renderGoal() { const g = goal(); $('#goalT').textContent = g[0]; $('#goalP').textContent = g[1]; $('#hint').style.display = S.c.rev > 0 ? 'none' : ''; }
+
+/* ============================ UTILITAIRES UI ============================ */
+const BK = { s: { a: [] }, m: { a: [] }, i: { a: [] } };
+const reg = (b, fn) => { BK[b].a.push(fn); return BK[b].a.length - 1; };
+const chip = (k, n, ok = true, sign = '') => `<span class="chip${ok ? '' : ' no'}" data-k="${k}" data-n="${n}"><svg class="ic r-${k}"><use href="#i-${k}"/></svg>${sign}${n}</span>`;
+function costChips(c, en) { let s = ''; if (en) s += chip('energy', en, S.res.energy >= en); for (const k in c) s += chip(k, c[k], S.res[k] >= c[k]); return s; }
+function actBtn(b, o) {
+  const i = reg(b, o.fn);
+  return `<button type="button" class="act${o.pri ? ' pri' : ''}" data-b="${b}" data-a="${i}"><span class="at"><b>${o.label}</b>${o.sub ? `<small>${o.sub}</small>` : ''}</span><span class="ac">${o.chips != null ? o.chips : costChips(o.cost || {}, o.en || 0)}</span></button>`;
+}
+function missing(c, en) {
+  const m = [];
+  if (en && S.res.energy < en) m.push(Math.ceil(en - S.res.energy) + ' énergie');
+  for (const k in c) if (S.res[k] < c[k]) m.push(Math.ceil(c[k] - S.res[k]) + ' ' + RN[k]);
+  return m;
+}
+function pay(c = {}, en = 0) {
+  const m = missing(c, en);
+  if (m.length) { toast('Il manque ' + m.join(', ') + '.', 'warn'); if (en && S.res.energy < en) { const x = $('#energy'); x.classList.remove('shake'); void x.offsetWidth; x.classList.add('shake'); } return false; }
+  S.res.energy -= en; for (const k in c) S.res[k] -= c[k];
+  return true;
+}
+function refreshAfford() {
+  $$('.act').forEach(b => {
+    let lack = false;
+    $$('.chip[data-n]', b).forEach(c => { const ok = S.res[c.dataset.k] >= +c.dataset.n; c.classList.toggle('no', !ok); if (!ok) lack = true; });
+    b.classList.toggle('lack', lack);
+  });
+  ents.forEach(e => { if (e.cost && e.el.classList.contains('adj')) e.cost.classList.toggle('no', S.res.energy < exploreCost(e)); });
+}
+function toast(html, kind = '') {
+  const box = $('#toasts'), t = document.createElement('div');
+  t.className = 'toast ' + kind; t.innerHTML = html; box.appendChild(t);
+  while (box.children.length > 3) box.removeChild(box.firstChild);
+  setTimeout(() => { t.style.transition = 'opacity .3s'; t.style.opacity = '0'; setTimeout(() => t.remove(), 320); }, kind === 'warn' ? 2600 : 3600);
+}
+function addLog(title, text) { S.log.unshift({ t: Math.round(S.t), title, text }); if (S.log.length > 40) S.log.pop(); }
+
+const M = {
+  el: null, box: null, dismiss: true, onclose: null,
+  open(html, o = {}) { this.dismiss = o.dismiss !== false; this.onclose = o.onclose || null; this.box.innerHTML = html; this.el.classList.add('on'); this.box.scrollTop = 0; try { this.box.focus({ preventScroll: true }); } catch (_) { } },
+  set(html) { this.box.innerHTML = html; },
+  close() { if (!this.el.classList.contains('on')) return; this.el.classList.remove('on'); this.box.innerHTML = ''; const f = this.onclose; this.onclose = null; if (f) f(); }
+};
+const closeBtn = (label = 'Continuer', pri = true) => `<button type="button" class="btn full${pri ? ' pri' : ''}" data-x="mclose">${label}</button>`;
+
+/* ============================ GAINS ============================ */
+function grant(g) {
+  const out = [];
+  for (const k of RK) {
+    if (g[k] == null) continue;
+    let n = Array.isArray(g[k]) ? rnd(g[k][0], g[k][1]) : g[k]; n = Math.round(n); if (!n) continue;
+    if (k === 'energy') S.res.energy = Math.min(emax(), S.res.energy + n); else S.res[k] += n;
+    out.push(chip(k, n, true, '+'));
+  }
+  if (g.items) for (const id in g.items) {
+    S.inv[id] = (S.inv[id] || 0) + g.items[id];
+    out.push(`<span class="chip it">${IT[id].n}${g.items[id] > 1 ? ' ×' + g.items[id] : ''}</span>`);
+  }
+  if (g.sp) { S.sp += g.sp; out.push(`<span class="chip it">+${g.sp} point de compétence</span>`); }
+  if (g.buff && !S.buffs.includes(g.buff)) { S.buffs.push(g.buff); out.push(`<span class="chip it">Buff : ${BF[g.buff].n} (${BF[g.buff].d})</span>`); }
+  if (g.flag) S.flags[g.flag] = 1;
+  recalc(); renderRes(); renderGoal();
+  return out.join('');
+}
+function addFat(base) {
+  const gain = Math.max(1, Math.round(base * (1 - .05 * statTotal('C')) * (1 - fx('fail'))));
+  S.fat = Math.min(100, S.fat + gain); renderFat(); return gain;
+}
+
+/* ============================ RENCONTRES ET JETS DE DÉS ============================ */
+function buffOpts(stat) { return Object.keys(S.inv).filter(id => IT[id] && (IT[id].t === 'g' || id === 'stimulant') && S.inv[id] > 0 && (IT[id].s === stat || IT[id].s === '*')); }
+function dieSvg(n) {
+  return `<svg class="die" id="die" viewBox="0 0 100 100" aria-hidden="true"><polygon points="50,4 91,27 91,73 50,96 9,73 9,27"/><polygon class="in" points="50,22 76,66 24,66"/><text x="50" y="63" text-anchor="middle" id="dieN">${n}</text></svg>`;
+}
+function challenge(ctx) {
+  const stat = ctx.stat, sel = new Set(), opts = buffOpts(stat);
+  const base = statTotal(stat), cb = classBonus(stat), mal = fatMalus();
+  const bsum = () => { let b = 0; sel.forEach(i => b += IT[i].b); return b; };
+  const odds = () => clamp(Math.round((21 - (ctx.dd - (base + cb + bsum() - mal))) * 5), 0, 100);
+  const head = `<div class="m-k">${ctx.k || 'Épreuve'}</div><h2 class="m-t">${ctx.title}</h2><p class="m-p">${ctx.text}</p>`;
+  function draw() {
+    BK.m.a = [];
+    const bl = opts.length ? opts.map(id => {
+      const it = IT[id], on = sel.has(id), i = reg('m', () => { on ? sel.delete(id) : sel.add(id); draw(); });
+      return `<button type="button" class="buff${on ? ' on' : ''}" data-b="m" data-a="${i}" aria-pressed="${on}"><b>${it.n}</b><small>+${it.b}${it.s === '*' ? ' sur tout jet' : ''} · ${S.inv[id]} ${it.u || ''}</small></button>`;
+    }).join('') : '<p class="dim" style="font-size:13px">Aucun objet utile dans ton sac pour ce test.</p>';
+    const go = reg('m', roll), cancel = ctx.cancel ? reg('m', () => M.close()) : null;
+    M.set(`${head}
+      <div class="stage-row">${dieSvg('20')}<div class="dd"><span class="lab">Test de ${SN[stat]}</span><span class="big">DD ${ctx.dd}</span><span class="odds">Chance de réussite : ${odds()} %</span></div></div>
+      <div class="calc"><div><small>Jet</small><b>1d20</b></div><div><small>${SN[stat]}</small><b>+${base}</b></div>${cb ? `<div><small>Bonus de classe</small><b>+${cb}</b></div>` : ''}<div><small>Buffs engagés</small><b>+${bsum()}</b></div>${mal ? `<div class="neg"><small>Fatigue</small><b>−${mal}</b></div>` : ''}</div>
+      ${mal ? '<p class="warnline">Malus de fatigue actif. Repose-toi pour l’annuler.</p>' : ''}
+      <div class="sec" style="margin-top:12px">Engager des buffs</div>${bl}
+      <div class="m-row" style="margin-top:14px"><button type="button" class="btn pri" style="flex:1" data-b="m" data-a="${go}">Lancer le d20</button>${cancel != null ? `<button type="button" class="btn ghost" data-b="m" data-a="${cancel}">Reculer</button>` : ''}</div>`);
+  }
+  function roll() {
+    const b = bsum(), d = rnd(1, 20), total = d + base + cb + b - mal, ok = total >= ctx.dd;
+    sel.forEach(id => { S.inv[id] = Math.max(0, S.inv[id] - 1); });
+    const res = ctx.resolve(ok);
+    const die = $('#die'), nEl = $('#dieN'); let n = 0;
+    M.dismiss = false;
+    $$('button', M.box).forEach(x => x.disabled = true);
+    if (die) die.classList.add('roll');
+    const iv = setInterval(() => { if (nEl) nEl.textContent = rnd(1, 20); if (++n > 16) { clearInterval(iv); finish(); } }, 52);
+    function finish() {
+      if (nEl) nEl.textContent = d;
+      renderFat();
+      const cont = reg('m', () => { M.close(); if (ctx.after) setTimeout(() => ctx.after(ok), 50); });
+      M.set(`${head}
+        <div class="stage-row">${dieSvg(d)}<div class="dd"><span class="lab">Résultat</span><span class="big">${total} <span style="font-size:22px;color:var(--dim)">/ DD ${ctx.dd}</span></span></div></div>
+        <div class="calc"><div><small>d20</small><b>${d}</b></div><div><small>${SN[stat]}</small><b>+${base}</b></div>${cb ? `<div><small>Classe</small><b>+${cb}</b></div>` : ''}${b ? `<div><small>Buffs</small><b>+${b}</b></div>` : ''}${mal ? `<div class="neg"><small>Fatigue</small><b>−${mal}</b></div>` : ''}</div>
+        <div class="verdict ${ok ? 'ok' : 'ko'}"><b>${ok ? 'Réussite' : 'Échec, repli sans danger'}</b><span>${res.text}</span><div class="m-row">${res.chips || ''}</div></div>
+        <button type="button" class="btn pri full" data-b="m" data-a="${cont}">Continuer</button>`);
+      M.dismiss = false; refreshAfford();
+    }
+  }
+  M.open('', { dismiss: false }); draw();
+}
+function resolveEnc(d, ok, id) {
+  if (ok) {
+    if (id) S.done[id] = 1;
+    const chips = grant(d.win.g || {});
+    return { text: d.win.t, chips };
+  }
+  const gain = addFat(d.lose.fat || 8); let chips = `<span class="chip no">+${gain} % de fatigue</span>`;
+  if (d.lose.take) for (const k in d.lose.take) { const n = Math.min(S.res[k], d.lose.take[k]); S.res[k] -= n; if (n) chips += chip(k, n, false, '−'); }
+  renderRes(); return { text: d.lose.t, chips };
+}
+function story(d, id, after) {
+  S.done[id] = 1;
+  const chips = grant(d.g || {});
+  addLog(d.title, d.text);
+  const i = reg('m', () => { M.close(); });
+  M.open(`<div class="m-k">${d.k}</div><h2 class="m-t">${d.title}</h2><p class="m-p">${d.text}</p>${chips ? `<div class="m-row">${chips}</div>` : ''}<button type="button" class="btn pri full" data-b="m" data-a="${i}">Continuer</button>`, { dismiss: false, onclose: () => { paintAll(); renderAny(); if (after) after(); } });
+}
+function runEnc(id, after) {
+  const d = ENC[id];
+  if (d.t === 'story') story(d, id, after);
+  else if (d.t === 'merchant') openMerchant();
+  else challenge({
+    k: d.k, title: d.title, text: d.text, stat: d.stat, dd: d.dd, cancel: true,
+    resolve: ok => {
+      const r = resolveEnc(d, ok, id);
+      if (ok && d.gold) { const e = ents.find(x => x.enc === id); if (e) { S.e[e.id].gf = 1; e._k = null; } }
+      if (ok) addLog(d.title, d.win.t);
+      return r;
+    },
+    after: () => { paintAll(); renderAny(); if (after) after(); }
+  });
+}
+function randomEvent() {
+  const d = RND[rnd(0, RND.length - 1)];
+  challenge({ k: 'Danger', title: d.title, text: d.text, stat: d.stat, dd: d.dd, cancel: false, resolve: ok => resolveEnc(d, ok, null), after: () => { renderAny(); } });
+}
+
+/* ============================ MARCHAND ============================ */
+function price(c) { const r = 1 - Math.min(.5, fx('disc')), o = {}; for (const k in c) o[k] = Math.max(1, Math.ceil(c[k] * r)); return o; }
+function openMerchant() {
+  BK.m.a = [];
+  const d = ENC.marchand1, disc = Math.round(Math.min(.5, fx('disc')) * 100);
+  let rows = MERCH.filter(m => !(m.needs && !S.inv[m.needs]) && !(m.once && S.flags['b_' + m.id])).map(m => actBtn('m', {
+    label: m.n, sub: m.d, cost: price(m.c),
+    fn: () => { const p = price(m.c); if (!pay(p)) return; if (m.once) S.flags['b_' + m.id] = 1; const ch = grant(m.g); toast('Acheté : ' + m.n + ' ' + ch, 'good'); openMerchant(); }
+  })).join('');
+  if (S.inv.relique) rows += actBtn('m', { label: 'Vendre la montre de collection', sub: 'Une relique d’avant la Chute.', chips: chip('gold', 70, true, '+'), fn: () => { S.inv.relique = 0; delete S.inv.relique; grant({ gold: 70 }); toast('Montre vendue.', 'good'); openMerchant(); } });
+  M.open(`<div class="m-k">Marchand itinérant</div><h2 class="m-t">${d.title}</h2><p class="m-p">${d.text}</p>${disc ? `<p class="odds">Remise appliquée : −${disc} %</p>` : ''}<div class="acts">${rows}</div><div class="m-row" style="margin-top:14px">${closeBtn('Fermer', false)}</div>`);
+  refreshAfford();
+}
+
+/* ============================ ACTIONS SUR LES CASES ============================ */
+function popAnim(e) { e._just = true; paint(e); setTimeout(() => { e._just = false; paint(e); }, 600); }
+function explore(e) {
+  const c = exploreCost(e);
+  if (!pay({}, c)) return;
+  S.e[e.id].r = 1; if (e.kind !== 'water') S.c.rev++;
+  paintAll(); popAnim(e); recalc(); renderRes(); renderGoal();
+  select(e.id);
+  if (e.enc && !S.done[e.enc]) setTimeout(() => runEnc(e.enc), 420);
+  else if (!e.enc && S.c.rev > 4 && !SPEC.has(e.kind) && e.kind !== 'bridge' && Math.random() < .12) setTimeout(randomEvent, 420);
+}
+function recycle(e) {
+  const t = REC[e.kind], en = recEnergy(e);
+  if (!pay({}, en)) return;
+  const mult = 1 + fx('rec') + (S.cls === 'voleur' ? .25 : 0), gm = mult + fx('recGold');
+  const g = {}; for (const k in t.g) { const [a, b] = t.g[k]; g[k] = Math.round(rnd(a, b) * (k === 'gold' ? gm : mult)); }
+  S.e[e.id].m = 1; e._k = null;
+  const ch = grant(g); toast('Recyclage ' + ch, 'good'); paintAll(); recalc(); renderRes(); renderGoal(); renderSheet();
+}
+function refit(e) {
+  const t = REFIT[e.kind];
+  if (!pay(t.c, t.e)) return;
+  S.e[e.id].m = 2; e._k = null; recalc(); paintAll(); renderRes(); renderGoal(); renderSheet();
+  toast(t.n + ' : production passive en marche.', 'good');
+}
+function upStreet(e) {
+  const st = S.e[e.id], l = st.lvl; if (l >= 3) return;
+  if (!pay(ST_C[l], ST_E[l])) return;
+  st.lvl++; e._k = null; recalc(); paintAll(); renderRes(); renderGoal(); renderSheet();
+  toast(ST_N[st.lvl] + '.', 'good');
+}
+function upExploit(e) {
+  const st = S.e[e.id], key = exploitKey(e), x = EXPL[key], l = st.lvl; if (l >= 3) return;
+  if (!pay(x.c[l], x.e[l])) return;
+  st.lvl++; e._k = null; recalc(); paintAll(); renderRes(); renderGoal(); renderSheet();
+  toast(x.n + ' niveau ' + st.lvl + '.', 'good');
+}
+function repairBridge(e) {
+  if (!pay(BRIDGE_C, 5)) return;
+  S.e[e.id].lvl = 1; e._k = null; recalc(); paintAll(); renderRes(); renderGoal(); renderSheet();
+  addLog('Pont du Nord', 'Le pont est réparé. La rive est s’ouvre.');
+  M.open(`<div class="m-k">Obstacle franchi</div><h2 class="m-t">Le pont du Nord est réparé</h2><p class="m-p">La rive est s’ouvre. Les cases de l’autre côté sont désormais à portée. Au loin, la radio parlait d’un relais.</p>${closeBtn()}`, { dismiss: false, onclose: () => { view(e); } });
+}
+function sheetProd(e) {
+  const p = prodOf(e); if (!p) return '';
+  return `<div class="kv">${Object.keys(p).map(k => `<span class="chip">${'<svg class="ic r-' + k + '"><use href="#i-' + k + '"/></svg>'}+${fr(p[k])}/s</span>`).join('')}</div>`;
+}
+function renderSheet() {
+  const sh = $('#sheet'); BK.s.a = [];
+  if (selId == null) { sh.innerHTML = `<p class="empty">Touche une case de la carte pour voir ce qu’elle contient et ce que tu peux en faire.</p>`; sh.classList.remove('open'); return; }
+  const e = ents[selId], st = S.e[e.id], k = e.kind, A = o => actBtn('s', o);
+  const [stTxt, alive] = stateOf(e);
+  const size = e.w > 1 ? `${e.w}×${e.h} cases · ${e.w * 100} m × ${e.h * 100} m` : '1 case · 100 m × 100 m';
+  let body = '', acts = '';
+  body += `<p class="sh-d">${DESC[k]}</p>`;
+  if (e.enc && !S.done[e.enc] && ENC[e.enc].t !== 'merchant') {
+    const d = ENC[e.enc];
+    acts += A({ label: d.k + ' : ' + d.title, sub: d.t === 'chall' ? `Test de ${SN[d.stat]}, DD ${d.dd}` : 'À découvrir', chips: '', pri: true, fn: () => runEnc(e.enc) });
+  }
+  if (e.enc && ENC[e.enc].t === 'merchant') acts += A({ label: 'Commercer avec la caravane', sub: 'Or ou pièces de récup contre buffs et matériaux', chips: '', fn: () => openMerchant() });
+  if (k === 'street') {
+    const l = st.lvl;
+    body += `<div class="steps">${[0, 1, 2, 3].map(i => `<i class="${i <= l ? 'on' : ''}"></i>`).join('')}</div><p class="odds" style="margin-top:4px">${ST_N[l]}${l < 3 ? '' : ' (niveau maximal)'}</p>`;
+    body += sheetProd(e);
+    if (l < 3) acts += A({ label: ST_ACT[l], sub: 'Bonus passif : ' + Object.keys(ST_P[l + 1]).map(r => '+' + fr(ST_P[l + 1][r]) + ' ' + RN[r] + '/s').join(', '), cost: ST_C[l], en: ST_E[l], pri: true, fn: () => upStreet(e) });
+  } else if (BLD.has(k)) {
+    if (st.m === 0) {
+      const t = REC[k], r = REFIT[k], en = recEnergy(e);
+      const gtxt = Object.keys(t.g).map(x => t.g[x][0] + '–' + t.g[x][1] + ' ' + RN[x]).join(', ');
+      acts += A({ label: 'Recycler', sub: 'Gain immédiat : ' + gtxt + '. La ruine disparaît.', cost: {}, en, fn: () => recycle(e) });
+      acts += A({ label: 'Réfectionner', sub: 'Avant-poste productif : ' + Object.keys(r.p).map(x => '+' + fr(r.p[x]) + ' ' + RN[x] + '/s').join(', '), cost: r.c, en: r.e, pri: true, fn: () => refit(e) });
+      body += `<p class="odds" style="margin-top:8px">Recycler ou réfectionner : un seul choix par ruine.</p>`;
+    } else if (st.m === 1) body += `<p class="odds" style="margin-top:8px">Ruine recyclée. Il ne reste que des gravats nets.</p>`;
+    else body += sheetProd(e);
+  } else if (SPEC.has(k)) {
+    const I = INT[k], first = !(S.int[k] && S.int[k].open);
+    acts += A({ label: first ? 'Entrer dans le bâtiment' : 'Retourner à l’intérieur', sub: I.rooms.length + ' salles à explorer, salle par salle', cost: {}, en: first ? 2 : 0, pri: true, fn: () => enterInterior(e) });
+    if (st.m === 2) body += `<p class="odds" style="margin-top:8px">Bâtiment sécurisé.</p>` + sheetProd(e);
+    if (k === 'hospital' && st.m === 2) acts += bedAction('s');
+  } else if (NAT.has(k)) {
+    const key = exploitKey(e), x = EXPL[key], l = st.lvl;
+    if (e.gold && !st.gf && !(e.enc && S.done[e.enc])) body += `<p class="odds" style="margin-top:8px">Quelque chose brille dans la roche.</p>`;
+    body += `<div class="steps">${[1, 2, 3].map(i => `<i class="${i <= l ? 'on' : ''}"></i>`).join('')}</div><p class="odds" style="margin-top:4px">${l ? x.n + ' niveau ' + l : 'Non exploité'}</p>`;
+    body += sheetProd(e);
+    const can = !(e.gold && !st.gf && !S.done[e.enc]);
+    if (l < 3 && can) acts += A({ label: (l ? 'Améliorer : ' : 'Aménager : ') + x.n + ' niveau ' + (l + 1), sub: '+' + fr(x.p[l]) + ' ' + RN[x.r] + '/s au total', cost: x.c[l], en: x.e[l], pri: true, fn: () => upExploit(e) });
+  } else if (k === 'bridge') {
+    if (st.lvl < 1) {
+      const have = Object.keys(BRIDGE_C).map(r => chip(r, Math.floor(S.res[r]) + '/' + BRIDGE_C[r], S.res[r] >= BRIDGE_C[r])).join('');
+      body += `<div class="kv">${have}</div>`;
+      acts += A({ label: 'Réparer le pont', sub: 'Débloque la rive est', cost: BRIDGE_C, en: 5, pri: true, fn: () => repairBridge(e) });
+    } else body += sheetProd(e);
+  } else if (k === 'bunker') {
+    acts += A({ label: 'Se reposer au bunker', sub: 'Retire 60 % de fatigue. Dure 6 secondes.', chips: '', pri: true, fn: () => rest('bunker') });
+  }
+  sh.innerHTML = `<div class="sh-h"><div><div class="coord">Case ${coordOf(e)} · ${size}</div><h3>${nameOf(e)}</h3></div><span class="pill${alive ? ' alive' : ''}">${stTxt}</span><button type="button" class="xbtn" data-x="sheet" aria-label="Fermer">×</button></div>${body}${acts ? `<div class="acts">${acts}</div>` : ''}`;
+  sh.classList.add('open'); refreshAfford();
+}
+function select(id) {
+  const prev = selId; selId = id;
+  if (prev != null && ents[prev]) paint(ents[prev]);
+  paint(ents[id]); renderSheet();
+  setTimeout(() => view(ents[id]), 30);
+}
+function closeSheet() { const prev = selId; selId = null; if (prev != null) paint(ents[prev]); renderSheet(); }
+
+/* ============================ REPOS ============================ */
+function bedAction(b) {
+  const left = Math.max(0, Math.ceil(90 - (S.t - S.bedAt)));
+  return actBtn(b, { label: 'Lit d’urgence', sub: left ? `Disponible dans ${left} s` : 'Ramène la fatigue à 0 en 4 secondes.', chips: '', fn: () => { if (left > 0) { toast('Lit disponible dans ' + left + ' s.', 'warn'); return; } rest('bed'); } });
+}
+function rest(kind) {
+  if (busy) return;
+  const o = kind === 'bed' ? { secs: 4, label: 'Tu t’allonges sur un lit des urgences…', fat: 100, en: 4 } : { secs: 6, label: 'Tu retournes dormir dans le bunker…', fat: 60, en: 10 };
+  if (S.fat < 1 && S.res.energy >= emax() - 1) { toast('Tu es déjà en forme.'); return; }
+  busy = true; let t = 0; const step = .1;
+  M.open(`<div class="m-k">Repos</div><h2 class="m-t">${o.label}</h2><div class="prog"><i id="pg"></i></div><p class="odds">Les revenus passifs continuent de tomber.</p>`, { dismiss: false });
+  const iv = setInterval(() => {
+    t += step; const p = $('#pg'); if (p) p.style.width = Math.min(100, t / o.secs * 100) + '%';
+    if (t >= o.secs) {
+      clearInterval(iv); busy = false;
+      const before = Math.round(S.fat); S.fat = Math.max(0, S.fat - o.fat); S.res.energy = Math.min(emax(), S.res.energy + o.en);
+      if (kind === 'bed') S.bedAt = S.t;
+      renderFat(); renderRes(); M.dismiss = true; M.close(); paintAll(); renderAny();
+      toast(`Fatigue ${before} % → ${Math.round(S.fat)} %. +${o.en} énergie.`, 'good');
+    }
+  }, step * 1000);
+}
+
+/* ============================ INTÉRIEURS ============================ */
+function enterInterior(e) {
+  const k = e.kind, I = INT[k];
+  if (!S.int[k]) {
+    if (!pay({}, 2)) return;
+    S.int[k] = { open: { [I.first]: 1 }, sel: I.first }; S.c.entered++; renderGoal();
+  }
+  curInt = e; closeSheet(); $('#sheet').classList.remove('open');
+  $('#interior').classList.add('on'); renderInterior();
+  const r0 = I.rooms.find(r => r.id === I.first);
+  if (!S.done[r0.enc]) setTimeout(() => runEnc(r0.enc, () => { checkCleared(e); renderInterior(); }), 250);
+}
+function exitInterior() { const e = curInt; curInt = null; $('#interior').classList.remove('on'); $('#interior').innerHTML = ''; if (e) { select(e.id); view(e); } }
+function roomAdj(I, S_, r) { return I.rooms.some(o => S_.open[o.id] && Math.abs(o.x - r.x) + Math.abs(o.y - r.y) === 1); }
+function renderInterior() {
+  const e = curInt; if (!e) return; const k = e.kind, I = INT[k], IS = S.int[k]; BK.i.a = [];
+  let cells = '';
+  for (let y = 0; y < I.rows; y++) for (let x = 0; x < I.cols; x++) {
+    const r = I.rooms.find(o => o.x === x && o.y === y);
+    if (!r) { cells += '<div class="room wall" aria-hidden="true"></div>'; continue; }
+    const open = IS.open[r.id], adj = !open && roomAdj(I, IS, r), done = S.done[r.enc], i = reg('i', () => clickRoom(e, r));
+    const cls = open ? 'open' + (done ? ' alive' : '') + (IS.sel === r.id ? ' sel' : '') : adj ? 'adj' : 'unk';
+    const locked = r.need && !S.inv[r.need];
+    const status = open ? (done ? '<span style="color:var(--life)">Fait</span>' : '<span class="lock">À faire</span>') : adj ? (r.need ? '<span class="lock">Verrouillée</span>' : '') : '';
+    const cost = adj && r.e ? `<span class="chip" data-k="energy" data-n="${r.e}"><svg class="ic r-energy"><use href="#i-energy"/></svg>${r.e}</span>` : '';
+    cells += `<button type="button" class="room ${cls}" data-b="i" data-a="${i}" ${open || adj ? '' : 'disabled tabindex="-1"'} aria-label="${open || adj ? r.n : 'Salle inconnue'}">${open || adj ? `<span class="rn">${r.n}</span><span class="rs"><span>${status}</span>${cost}</span>` : ''}</button>`;
+  }
+  const sel = IS.sel && I.rooms.find(r => r.id === IS.sel);
+  let panel = '';
+  if (sel && IS.open[sel.id]) {
+    const d = ENC[sel.enc], done = S.done[sel.enc];
+    let acts = '';
+    if (!done) acts += actBtn('i', { label: d.t === 'chall' ? d.title : 'Fouiller', sub: d.t === 'chall' ? `Test de ${SN[d.stat]}, DD ${d.dd}` : '', chips: '', pri: true, fn: () => runEnc(sel.enc, () => { checkCleared(e); renderInterior(); }) });
+    if (sel.bed) acts += bedAction('i');
+    panel = `<div class="int-p"><div class="coord">${I.n} · salle ${I.rooms.indexOf(sel) + 1}/${I.rooms.length}</div><h3>${sel.n}</h3><p class="sh-d">${done ? (d.t === 'story' ? d.text : d.win.t) : d.text}</p>${acts ? `<div class="acts">${acts}</div>` : ''}</div>`;
+  } else panel = `<div class="int-p"><p class="dim">Touche une salle grisée adjacente pour l’explorer. Certaines portes exigent une clé trouvée ailleurs.</p></div>`;
+  const cleared = S.e[e.id].m === 2;
+  $('#interior').innerHTML = `<div class="int-h"><button type="button" class="btn ghost" data-x="exit">Sortir</button><div><div class="coord">Instance intérieure</div><h2>${I.n}</h2></div><span class="pill${cleared ? ' alive' : ''}" style="margin-left:auto">${cleared ? 'Sécurisé' : I.rooms.filter(r => IS.open[r.id]).length + '/' + I.rooms.length + ' salles'}</span></div>
+    <div class="int-grid" style="grid-template-columns:repeat(${I.cols},1fr)">${cells}</div>${panel}`;
+  refreshAfford();
+}
+function clickRoom(e, r) {
+  const k = e.kind, I = INT[k], IS = S.int[k];
+  if (IS.open[r.id]) { IS.sel = r.id; renderInterior(); return; }
+  if (r.need && !S.inv[r.need]) { toast('Porte verrouillée : il te faut ' + IT[r.need].n.toLowerCase() + '.', 'warn'); return; }
+  if (!pay({}, r.e)) return;
+  IS.open[r.id] = 1; IS.sel = r.id; renderInterior();
+  setTimeout(() => runEnc(r.enc, () => { checkCleared(e); renderInterior(); }), 260);
+}
+function checkCleared(e) {
+  const I = INT[e.kind], st = S.e[e.id];
+  if (st.m === 2 || !S.done[I.final]) return;
+  st.m = 2; e._k = null; S.c.cleared++; S.sp += 1; recalc(); paintAll(); renderRes(); renderGoal();
+  addLog(I.n + ' sécurisé', 'Le bâtiment est sous contrôle. +1 point de compétence.');
+  setTimeout(() => M.open(`<div class="m-k">Instance terminée</div><h2 class="m-t">${I.n} sécurisé</h2><p class="m-p">Le bâtiment passe en zone restaurée et produit désormais en continu. Tu gagnes 1 point de compétence à dépenser dans ta fiche.</p>${sheetProdText(e)}${closeBtn()}`, { dismiss: false, onclose: renderInterior }), 400);
+}
+function sheetProdText(e) { const p = prodOf(e); return p ? `<div class="m-row">${Object.keys(p).map(k => `<span class="chip"><svg class="ic r-${k}"><use href="#i-${k}"/></svg>+${fr(p[k])}/s</span>`).join('')}</div>` : ''; }
+
+/* ============================ FEUILLES : FICHE, SAC, JOURNAL, FACTIONS ============================ */
+function openFiche() {
+  const c = CL[S.cls], list = SK[S.cls];
+  let rows = '<div class="h">Caractéristique</div><div class="h n">Base</div><div class="h n">Bonus</div><div class="h n">Jet</div>';
+  ['F', 'C', 'A', 'P'].forEach(s => { const t = statTotal(s), b = c.st[s], cb = classBonus(s); rows += `<div>${SN[s]}</div><div class="n">${b}</div><div class="n">${t - b + cb ? '+' + (t - b + cb) : '0'}</div><div class="n">d20 +${t + cb}</div>`; });
+  const nodes = list.map((s, i) => {
+    const own = S.skills.includes(s.id), prev = i === 0 || S.skills.includes(list[i - 1].id), can = !own && prev && S.sp > 0;
+    const b = can ? `<button type="button" class="btn pri" style="min-height:40px;padding:6px 12px" data-b="m" data-a="${reg('m', () => { S.skills.push(s.id); recalc(); renderRes(); renderAny(); openFiche(); toast('Compétence : ' + s.n, 'good'); })}">1 point</button>` : '';
+    return `<div class="node${own ? ' own' : (!prev ? ' lock' : '')}"><div><b>${s.n}</b><small class="dim">${s.d}</small></div>${own ? '<span class="chip" style="color:var(--life)">Acquise</span>' : b || '<span class="chip">Verrouillée</span>'}</div>`;
+  }).join('');
+  const buffs = S.buffs.length ? S.buffs.map(id => `<div class="node own"><div><b>${BF[id].n}</b><small class="dim">${BF[id].d}</small></div></div>`).join('') : '<p class="dim" style="font-size:13px">Aucun. Les bâtiments spéciaux en offrent.</p>';
+  const eco = Object.keys(rates).filter(k => rates[k] > .0001).map(k => `<span class="chip"><svg class="ic r-${k}"><use href="#i-${k}"/></svg>+${fr(rates[k])}/s</span>`).join('') || '<span class="dim" style="font-size:13px">Aucun revenu passif pour l’instant.</span>';
+  const rs = reg('m', () => { const b = $('#reset'); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Confirmer : tout effacer'; } else { M.close(); newGame(); } });
+  M.open(`<div class="m-k">Fiche de personnage</div><h2 class="m-t">${c.n}</h2><p class="m-p">${c.role}. ${c.p}</p>
+    <div class="sec">Caractéristiques</div><div class="tbl">${rows}</div>
+    <div class="sec">Compétences · ${S.sp} point${S.sp > 1 ? 's' : ''}</div>${nodes}
+    <div class="sec">Buffs permanents</div>${buffs}
+    <div class="sec">Revenus passifs</div><div class="m-row">${eco}<span class="chip"><svg class="ic r-energy"><use href="#i-energy"/></svg>+${fr(regen, 1)}/s</span></div>
+    <div class="m-row" style="margin-top:16px">${closeBtn('Fermer', false)}</div>
+    <div class="m-row"><button type="button" class="btn danger full" id="reset" data-b="m" data-a="${rs}">Recommencer la partie</button></div>`);
+}
+function openSac() {
+  const q = [], g = [], c = [];
+  Object.keys(S.inv).forEach(id => { const it = IT[id]; if (!it || S.inv[id] <= 0) return; (it.t === 'q' ? q : it.t === 'g' ? g : c).push(id); });
+  const row = (id, extra = '') => `<div class="node"><div><b>${IT[id].n}</b><small class="dim">${IT[id].d}</small></div>${extra}</div>`;
+  const qh = q.length ? q.map(id => row(id)).join('') : '<p class="dim" style="font-size:13px">Aucun objet de quête. Les clés et cartes d’accès se trouvent dans les bâtiments.</p>';
+  const gh = g.length ? g.map(id => row(id, `<span class="chip">${S.inv[id]} ${IT[id].u}</span>`)).join('') : '<p class="dim" style="font-size:13px">Aucun équipement.</p>';
+  const ch = c.length ? c.map(id => row(id, id === 'medkit' ? `<button type="button" class="btn pri" style="min-height:40px;padding:6px 12px" data-b="m" data-a="${reg('m', () => { if (S.fat < 1) { toast('Tu n’es pas fatigué.'); return; } S.inv.medkit--; S.fat = Math.max(0, S.fat - 35); renderFat(); toast('Fatigue −35 %.', 'good'); openSac(); })}">Utiliser ×${S.inv[id]}</button>` : `<span class="chip">×${S.inv[id]}</span>`)).join('') : '<p class="dim" style="font-size:13px">Aucun consommable.</p>';
+  M.open(`<div class="m-k">Sac à dos</div><h2 class="m-t">Inventaire</h2>
+    <div class="sec">Objets de quête</div>${qh}<div class="sec">Équipement</div>${gh}<div class="sec">Consommables</div>${ch}
+    <p class="odds" style="margin-top:12px">Équipement et consommables s’engagent avant un jet de dé.</p><div class="m-row">${closeBtn('Fermer', false)}</div>`);
+}
+function openJournal() {
+  const it = S.log.length ? S.log.map(l => `<div class="log-i"><b>${l.title}</b><p>${l.text}</p></div>`).join('') : '<p class="dim">Rien à signaler pour l’instant.</p>';
+  M.open(`<div class="m-k">Journal</div><h2 class="m-t">Archives et signaux</h2>${it}
+    <div class="sec">États d’une case</div><div class="lg">
+    <div><span class="sw" style="background:#14171a"></span>Inconnue : invisible.</div>
+    <div><span class="sw" style="background:#2a3036;filter:blur(1px)"></span>Brouillard : grisée, un clic pour l’explorer.</div>
+    <div><span class="sw" style="background:#5f6770"></span>Révélée : en couleur, avec ses interactions.</div>
+    <div><span class="sw" style="background:#6fa36a;border-color:#8cc08f"></span>Restaurée : bordure verte, produit chaque seconde.</div></div>
+    <div class="m-row" style="margin-top:14px">${closeBtn('Fermer', false)}</div>`);
+}
+function openFactions() {
+  const rows = FA.map(f => {
+    const r = S.rep[f.id], max = r >= 5, i = reg('m', () => { if (!pay(f.want)) return; S.rep[f.id]++; recalc(); renderRes(); toast(f.n + ' : réputation ' + S.rep[f.id] + '/5.', 'good'); openFactions(); });
+    return `<div class="fa"><h3>${f.n}</h3><div class="dim" style="font-size:12.5px">${f.t}</div><div class="pips">${[1, 2, 3, 4, 5].map(n => `<i class="${n <= r ? 'on' : ''}"></i>`).join('')}</div>
+      <p style="font-size:13px;color:${r >= 3 ? 'var(--life)' : 'var(--dim)'}">Palier 3 : ${f.perk}${r >= 3 ? ' (actif)' : ''}</p>
+      <div class="acts">${max ? '<span class="chip" style="color:var(--life)">Allégeance complète</span>' : actBtn('m', { label: 'Livrer un convoi', sub: 'Quête d’allégeance : +1 réputation', cost: f.want, fn: () => { if (!pay(f.want)) return; S.rep[f.id]++; recalc(); renderRes(); toast(f.n + ' : réputation ' + S.rep[f.id] + '/5.', 'good'); openFactions(); } })}</div></div>`;
+  }).join('');
+  M.open(`<div class="m-k">Phase 2 · La région</div><h2 class="m-t">Factions</h2><p class="m-p">Le pont réparé ouvre une dimension géopolitique : réputation, commerce spécialisé, technologies exclusives.</p>${rows}<div class="m-row">${closeBtn('Fermer', false)}</div>`);
+  refreshAfford();
+}
+
+/* ============================ MENU DE DÉPART ============================ */
+function classSelect() {
+  let pick = 'guerrier';
+  const draw = () => {
+    BK.m.a = [];
+    const cards = Object.keys(CL).map(id => {
+      const c = CL[id], i = reg('m', () => { pick = id; draw(); });
+      return `<button type="button" class="cls${pick === id ? ' on' : ''}" data-b="m" data-a="${i}" aria-pressed="${pick === id}"><div class="cn"><h3>${c.n}</h3><span class="role">${c.role}</span></div>
+        <div class="stats">${['F', 'C', 'A', 'P'].map(s => `<span class="st">${SN[s].slice(0, 3)} <b>${c.st[s]}</b></span>`).join('')}</div>
+        <p>${c.p}</p><p class="dim" style="font-size:12px">Équipement : ${c.kn}</p></button>`;
+    }).join('');
+    const go = reg('m', () => { M.dismiss = true; M.close(); startGame(pick); });
+    M.set(`<div class="m-k">Démo jouable · Tycoon et JDR post-apocalyptique</div><h1 class="m-t" style="font-size:44px">Projet Survie</h1>
+      <p class="m-p">Sors du bunker, déblaie la ville case par case, restaure ce qui peut l’être. Aucune mort possible : seulement de la fatigue. Choisis ton survivant.</p>${cards}
+      <button type="button" class="btn pri full" data-b="m" data-a="${go}">Sortir du bunker</button>`);
+  };
+  M.open('', { dismiss: false }); draw();
+}
+function startGame(cls) {
+  S.cls = cls; S.inv[CL[cls].kit] = 5;
+  recalc(); renderAll(); centerOnBunker();
+  addLog('Bunker 7', 'La trappe s’ouvre. L’air sent la cendre et le métal froid.');
+  M.open(`<div class="m-k">Jour 1 · Bunker 7</div><h2 class="m-t">La ville attend</h2><p class="m-p">Trois ans après la Chute, tu ouvres la trappe. Autour du bunker, les rues sont grises et muettes. Chaque case que tu explores coûte de l’énergie, qui se régénère toute seule.</p>${closeBtn('Explorer')}`, { dismiss: false, onclose: () => { const b = ents.find(e => e.kind === 'bunker'); view(b, true); } });
+}
+function newGame() {
+  S = newState(); initEntState(); curInt = null; selId = null; $('#interior').classList.remove('on'); $('#interior').innerHTML = '';
+  Object.keys(lastV).forEach(k => delete lastV[k]); ents.forEach(e => { e._k = null; });
+  recalc(); renderAll(); classSelect();
+}
+
+/* ============================ RENDU GLOBAL ============================ */
+function renderAny() { renderRes(); renderFat(); renderGoal(); paintAll(); if (curInt) renderInterior(); else renderSheet(); $('#navFac').style.display = S.flags.factions ? '' : 'none'; $('#nav').style.setProperty('--n', S.flags.factions ? 5 : 4); }
+function renderAll() { renderAny(); }
+function tick(dt) {
+  S.t += dt;
+  S.res.energy = Math.min(emax(), S.res.energy + regen * dt);
+  for (const k in rates) S.res[k] += rates[k] * dt;
+  renderRes(); refreshAfford();
+}
+
+/* ============================ ÉVÉNEMENTS ============================ */
+function onX(x) {
+  switch (x) {
+    case 'sheet': closeSheet(); break;
+    case 'mclose': M.dismiss = true; M.close(); break;
+    case 'exit': exitInterior(); break;
+    case 'recenter': { const b = ents.find(e => e.kind === 'bunker'); view(b, true); break; }
+    case 'fiche': openFiche(); break;
+    case 'sac': openSac(); break;
+    case 'journal': openJournal(); break;
+    case 'repos': rest('bunker'); break;
+    case 'factions': openFactions(); break;
+  }
+}
+function init() {
+  M.el = $('#modal'); M.box = $('#mbox');
+  document.addEventListener('click', ev => {
+    const t = ev.target.closest('[data-b],[data-x]'); if (!t) return;
+    if (t.dataset.x) { onX(t.dataset.x); return; }
+    const b = BK[t.dataset.b], fn = b && b.a[+t.dataset.a]; if (fn) fn(ev);
+  });
+  M.el.addEventListener('click', ev => { if (ev.target === M.el && M.dismiss) M.close(); });
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && M.el.classList.contains('on') && M.dismiss) M.close(); });
+  const wrap = $('#mapWrap'); let drag = null, moved = false;
+  $('#map').addEventListener('click', ev => {
+    const b = ev.target.closest('.cell'); if (!b) return;
+    const e = ents[+b.dataset.id], st = S.e[e.id];
+    if (busy || M.el.classList.contains('on')) return;
+    if (st.r === 1) select(e.id); else if (isAdj(e)) explore(e);
+  });
+  wrap.addEventListener('pointerdown', ev => { if (ev.pointerType !== 'mouse' || ev.button !== 0) return; drag = { x: ev.clientX, y: ev.clientY, l: wrap.scrollLeft, t: wrap.scrollTop }; moved = false; });
+  window.addEventListener('pointermove', ev => { if (!drag) return; const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; if (!moved && Math.hypot(dx, dy) > 5) { moved = true; wrap.classList.add('drag'); } if (moved) { wrap.scrollLeft = drag.l - dx; wrap.scrollTop = drag.t - dy; } });
+  window.addEventListener('pointerup', () => { drag = null; wrap.classList.remove('drag'); setTimeout(() => { moved = false; }, 0); });
+  wrap.addEventListener('click', ev => { if (moved) { ev.stopPropagation(); ev.preventDefault(); } }, true);
+  let last = performance.now();
+  setInterval(() => { const n = performance.now(), dt = Math.min(5, (n - last) / 1000); last = n; if (S && S.cls && !busy) tick(dt); }, 250);
+}
+
+/* ============================ DÉMARRAGE ============================ */
+function start(data) {
+  buildWorld(); buildDOM(); init();
+  if (data && data.S && data.S.cls) { S = data.S; if (!S.e || !Object.keys(S.e).length) initEntState(); }
+  else { S = newState(); initEntState(); }
+  recalc(); renderAll();
+  requestAnimationFrame(() => centerOnBunker());
+  if (!S.cls) classSelect();
+}
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => ({ S }));
+if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+window.__game = { get S() { return S; }, ents: () => ents, explore, select, startGame, recycle, refit, grant, M, challenge, pay };
+})();
+</script>
+</body>
+</html>
