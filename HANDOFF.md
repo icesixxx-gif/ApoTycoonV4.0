@@ -1,0 +1,5 @@
+- État : `npm run typecheck` et `npm run build` passent sans erreur (points d'entrée `apo.html`, `index.html` redirigeant vers `./apo.html`, `asset-editor.html`).
+- Fonctionnel : build Vite complet généré dans `dist/` (`cityDemo`, `assetEditor`, redirection `index.html`) ; `src/assets.d.ts` déclare désormais `*.css`.
+- En cours : ajout de l'export PNG complet de la carte (`exportFullMapPng` et `window.exportFullMap`) dans `src/render/CityMapView.ts`.
+- À vérifier / corriger : aucun blocage de compilation détecté ; valider manuellement le rendu d'`apo.html` et l'export carte dans le navigateur.
+- Derniers fichiers modifiés : `src/assets.d.ts`, `src/render/CityMapView.ts`, `index.html`, `index-survie-backup.html`, `HANDOFF.md`.

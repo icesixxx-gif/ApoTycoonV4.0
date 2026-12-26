@@ -129,6 +129,8 @@ export class CityMapView {
     this.preloadFrontierTextures();
     this.onZoomChange(this.zoom);
     this.resizeObserver.observe(this.host);
+    (window as unknown as Record<string, unknown>).exportFullMap = (tileSize = 12) =>
+      exportFullMapPng(this.level, tileSize);
   }
 
   update(level: Level, position: Position, entities: Record<string, CityEntityState>, archetypeId = this.archetypeId): void {
@@ -643,4 +645,108 @@ export class CityMapView {
     this.playerSheet = null;
     this.app.destroy(true, { children: true });
   }
+}
+
+export function exportFullMapPng(level: Level, tileSize = 16): void {
+  const width = level.width;
+  const height = level.height;
+  const canvas = document.createElement("canvas");
+  canvas.width = width * tileSize;
+  canvas.height = height * tileSize;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  // Palette lisible à fort contraste pour l'export carte
+  const EXPORT_COLORS: Record<string, string> = {
+    bunker: "#f2c76e",
+    road: "#7f878c",
+    bridge: "#c8a97e",
+    house: "#c97a5d",
+    shop: "#d49a4c",
+    workshop: "#9aa5a0",
+    apartment: "#b0a695",
+    warehouse: "#6e8e94",
+    factory: "#7fb0a2",
+    police: "#4e89c7",
+    hospital: "#d95f5f",
+    mall: "#c292d4",
+    prairie: "#5b7d4c",
+    forest: "#2f573a",
+    hills: "#8c8369",
+    mountain: "#6e7378",
+    water: "#2a6f97",
+    empty: "#25292b"
+  };
+
+  const LABELS: Record<string, string> = {
+    bunker: "B7",
+    house: "M",
+    shop: "C",
+    workshop: "A",
+    apartment: "I",
+    warehouse: "E",
+    factory: "U",
+    police: "P",
+    hospital: "H",
+    mall: "CC"
+  };
+
+  // Fond
+  ctx.fillStyle = "#181914";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // 1. Remplissage + bordure de chaque case
+  for (const row of level.cells) {
+    for (const cell of row) {
+      const px = cell.x * tileSize;
+      const py = cell.y * tileSize;
+
+      ctx.fillStyle = EXPORT_COLORS[cell.terrain] ?? "#25292b";
+      ctx.fillRect(px, py, tileSize, tileSize);
+
+      // Séparation nette entre chaque case
+      ctx.strokeStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(px + 0.5, py + 0.5, tileSize - 1, tileSize - 1);
+
+      // Étiquette courte pour les bâtiments (si la taille de case suffit)
+      const label = LABELS[cell.terrain];
+      if (label && tileSize >= 14) {
+        ctx.fillStyle = cell.terrain === "bunker" ? "#181914" : "#ffffff";
+        ctx.font = `bold ${Math.max(8, Math.floor(tileSize * 0.48))}px Arial, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, px + tileSize / 2, py + tileSize / 2 + 0.5);
+      }
+
+      // Contour jaune épais autour du Bunker 7
+      if (cell.terrain === "bunker") {
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = Math.max(2, Math.floor(tileSize / 6));
+        ctx.strokeRect(px + 1, py + 1, tileSize - 2, tileSize - 2);
+      }
+    }
+  }
+
+  // 2. Quadrillage fin tous les 10 cases (sans masquer le terrain)
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= width; x += 10) {
+    ctx.beginPath();
+    ctx.moveTo(x * tileSize + 0.5, 0);
+    ctx.lineTo(x * tileSize + 0.5, canvas.height);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= height; y += 10) {
+    ctx.beginPath();
+    ctx.moveTo(0, y * tileSize + 0.5);
+    ctx.lineTo(canvas.width, y * tileSize + 0.5);
+    ctx.stroke();
+  }
+
+  // Téléchargement automatique
+  const link = document.createElement("a");
+  link.download = `apotycoon-map-${width}x${height}.png`;
+  link.href = canvas.toDataURL("image/png");
+  link.click();
 }
