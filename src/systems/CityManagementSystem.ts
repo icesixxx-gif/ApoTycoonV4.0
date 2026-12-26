@@ -1,9 +1,11 @@
 import type { CityEntityType, GameState, Resources } from "../core/types";
+import { BRIDGE_COST, REFIT, type ResourceCost } from "../data/balance";
+import { getBridgeRoute } from "../data/world";
 import { CHARACTER_RULES, CharacterSystem } from "./CharacterSystem";
 
 const characterSystem = new CharacterSystem();
 
-type Cost = Partial<Resources>;
+type Cost = ResourceCost;
 type ActionResult = { ok: true; message: string } | { ok: false; reason: "not-adjacent" | "not-available" | "insufficient-resources" };
 
 const EXPLORE_COST: Partial<Record<CityEntityType | "water", number>> = {
@@ -19,17 +21,6 @@ const RECYCLE_GAIN: Partial<Record<CityEntityType, Cost>> = {
   workshop: { scrap: 11, steel: 1 }, apartment: { scrap: 20, wood: 4, credits: 2 },
   warehouse: { scrap: 28, steel: 4 }, factory: { scrap: 24, steel: 7, technology: 1 }
 };
-const REFIT: Partial<Record<CityEntityType, { cost: Cost; energy: number; production: Cost }>> = {
-  house: { cost: { scrap: 12, wood: 2 }, energy: 2, production: { food: 0.1 } },
-  shop: { cost: { scrap: 14, credits: 4 }, energy: 2, production: { credits: 0.08 } },
-  workshop: { cost: { scrap: 16, wood: 3 }, energy: 2, production: { scrap: 0.2 } },
-  apartment: { cost: { scrap: 45, wood: 8, steel: 6 }, energy: 3, production: { food: 0.22, credits: 0.05 } },
-  warehouse: { cost: { scrap: 50, wood: 8, stone: 6 }, energy: 3, production: { scrap: 0.5 } },
-  factory: { cost: { scrap: 60, steel: 10, credits: 10 }, energy: 4, production: { steel: 0.28, technology: 0.05 } },
-  police: { cost: { scrap: 24, wood: 4, steel: 4 }, energy: 3, production: { scrap: 0.15 } },
-  hospital: { cost: { scrap: 28, wood: 6, steel: 4 }, energy: 3, production: { food: 0.12 } },
-  mall: { cost: { scrap: 38, steel: 8, credits: 8 }, energy: 4, production: { credits: 0.2 } }
-};
 const ROAD_COSTS: { cost: Cost; energy: number }[] = [
   { cost: { scrap: 5 }, energy: 1 },
   { cost: { scrap: 12, stone: 4 }, energy: 1 },
@@ -42,10 +33,6 @@ const FIELD_COSTS: Partial<Record<CityEntityType, { costs: Cost[]; energy: numbe
   hills: { costs: [{ scrap: 12, wood: 4 }, { scrap: 28, wood: 8 }, { scrap: 52, steel: 6 }], energy: [1, 2, 2], output: [{ stone: 0.2 }, { stone: 0.45 }, { stone: 0.9 }] },
   mountain: { costs: [{ scrap: 20, wood: 6 }, { scrap: 40, stone: 8 }, { scrap: 70, technology: 2 }], energy: [2, 3, 3], output: [{ steel: 0.15 }, { steel: 0.35 }, { steel: 0.7 }] }
 };
-const BRIDGE_COST: Cost[] = [
-  { scrap: 50, wood: 20, steel: 10, credits: 20 },
-  { scrap: 70, wood: 30, steel: 15, credits: 10 }
-];
 
 const canPay = (state: GameState, cost: Cost, energy: number): boolean => {
   if (state.resources.energy < energy) return false;
@@ -134,14 +121,14 @@ export class CityManagementSystem {
   repairBridge(state: GameState, id: string): ActionResult {
     const entity = state.entities[id];
     if (!entity || entity.type !== "bridge" || entity.mode === "repaired") return { ok: false, reason: "not-available" };
-    const route = entity.y < 50 ? 0 : 1;
+    const route = getBridgeRoute(state.entities, id);
     const cost = BRIDGE_COST[route];
     if (!spend(state, cost, 3)) return { ok: false, reason: "insufficient-resources" };
     entity.mode = "repaired"; entity.level = 1;
     const level = this.level(state);
     for (let dy = 0; dy < entity.height; dy++) for (let dx = 0; dx < entity.width; dx++) {
       const cell = level.cells[entity.y + dy]?.[entity.x + dx];
-      if (cell) { cell.walkable = true; cell.terrain = "road"; cell.label = `${entity.label} réparé`; }
+      if (cell) { cell.walkable = true; cell.terrain = "bridge"; cell.label = `${entity.label} réparé`; }
     }
     this.markRestored(state, entity);
     this.revealFrontier(state);

@@ -96,6 +96,13 @@ function generatedCode(x: number, y: number): string {
   return ".";
 }
 
+export function getBridgeRoute(entities: Record<string, CityEntityState>, entityId: string): 0 | 1 {
+  const bridges = Object.entries(entities)
+    .filter(([, entity]) => entity.type === "bridge")
+    .sort(([, a], [, b]) => a.y - b.y || a.x - b.x);
+  return bridges.findIndex(([id]) => id === entityId) === 0 ? 0 : 1;
+}
+
 export function createInitialCity(): { spaces: Record<string, Space>; entities: Record<string, CityEntityState> } {
   const width = CITY_SIZE;
   const height = CITY_SIZE;
@@ -109,6 +116,7 @@ export function createInitialCity(): { spaces: Record<string, Space>; entities: 
     return cell;
   });
   const entities: Record<string, CityEntityState> = {};
+  let bridgeIndex = 0;
 
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -143,8 +151,10 @@ export function createInitialCity(): { spaces: Record<string, Space>; entities: 
       }
       const id = idAt(entityType, x, y);
       const info = ENTITY_INFO[entityType]!;
+      const isBridge = entityType === "bridge";
+      const label = isBridge ? (bridgeIndex++ === 0 ? "Passage nord" : "Passage sud") : info.label;
       entities[id] = {
-        type: entityType, label: entityType === "bridge" ? (y < 7 ? "Passage nord" : "Passage sud") : info.label,
+        type: entityType, label,
         description: info.description, mode: entityType === "bunker" ? "restored" : "ruined", level: 0,
         x, y, width: widthCells, height: heightCells
       };
@@ -153,8 +163,8 @@ export function createInitialCity(): { spaces: Record<string, Space>; entities: 
         if (!part) continue;
         part.entityId = id;
         part.terrain = entityType;
-        part.label = info.label;
-        part.walkable = entityType !== "bridge";
+        part.label = label;
+        part.walkable = !isBridge;
       }
     }
   }

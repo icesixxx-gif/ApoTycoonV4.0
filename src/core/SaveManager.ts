@@ -117,7 +117,7 @@ function repairLargeBuildingFootprints(save: GameState): GameState {
       const cell = fixedLevel.cells[entity.y + dy]?.[entity.x + dx];
       if (cell) {
         cell.walkable = true;
-        cell.terrain = "road";
+        cell.terrain = "bridge";
         cell.label = `${entity.label} réparé`;
       }
     }

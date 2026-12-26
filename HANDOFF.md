@@ -1,5 +1,5 @@
-- État : `npm run typecheck` et `npm run build` passent sans erreur (points d'entrée `apo.html`, `index.html` redirigeant vers `./apo.html`, `asset-editor.html`).
-- Fonctionnel : build Vite complet généré dans `dist/` (`cityDemo`, `assetEditor`, redirection `index.html`) ; `src/assets.d.ts` déclare désormais `*.css`.
-- En cours : ajout de l'export PNG complet de la carte (`exportFullMapPng` et `window.exportFullMap`) dans `src/render/CityMapView.ts`.
-- À vérifier / corriger : aucun blocage de compilation détecté ; valider manuellement le rendu d'`apo.html` et l'export carte dans le navigateur.
-- Derniers fichiers modifiés : `src/assets.d.ts`, `src/render/CityMapView.ts`, `index.html`, `index-survie-backup.html`, `HANDOFF.md`.
+- État : `npm run typecheck` et `npm run build` passent sans erreur (778 modules, points d'entrée `apo.html`, `index.html`, `asset-editor.html`).
+- Correctif 1 : `REFIT` et `BRIDGE_COST` centralisés dans `src/data/balance.ts` et partagés entre `CityManagementSystem` et l'UI.
+- Correctif 2 : ponts distingués sans seuil `y < 7`/`y < 50` (`getBridgeRoute`, Passage nord/sud) et `terrain = "bridge"` conservé après réparation.
+- Correctif 3 : toasts d'événements de rue combinés (plus d'écrasement immédiat) ; `reset()` remet à zéro `activeChallenge` et `lastTick`.
+- Derniers fichiers modifiés : `src/data/balance.ts`, `src/data/world.ts`, `src/systems/CityManagementSystem.ts`, `src/core/SaveManager.ts`, `src/app/CityDemoController.ts`, `HANDOFF.md`.

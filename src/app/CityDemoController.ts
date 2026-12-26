@@ -6,7 +6,9 @@ import { CityManagementSystem } from "../systems/CityManagementSystem";
 import { CHARACTER_RULES, CharacterSystem } from "../systems/CharacterSystem";
 import { ChallengeSystem, type D20Result } from "../systems/ChallengeSystem";
 import { ARCHETYPES, CHARACTER_STATS, type CharacterStat } from "../data/archetypes";
+import { BRIDGE_COST, REFIT } from "../data/balance";
 import { INTERIORS, type InteriorChallenge, type InteriorRoom } from "../data/interiors";
+import { getBridgeRoute } from "../data/world";
 
 const RESOURCE_LABELS: Partial<Record<keyof Resources, string>> = {
   energy: "Énergie", credits: "Crédits", scrap: "Ferraille", wood: "Bois",
@@ -371,8 +373,8 @@ export class CityDemoController {
         const result = this.management.explore(this.state, x, y);
         if (!result.ok) return this.showResult(result.reason === "insufficient-resources" ? "Énergie insuffisante pour explorer." : "Cette case n’est plus accessible.", true);
         this.selectedCell = { x, y };
-        this.afterAction(result.message);
-        this.triggerStreetEvent(cell.terrain);
+        const streetEvent = this.triggerStreetEvent(cell.terrain);
+        this.afterAction(streetEvent?.message ?? result.message, streetEvent?.warning ?? false);
         this.selectCell(x, y, cursor);
       });
       this.showContextMenu(x, y, cursor);
@@ -474,44 +476,47 @@ export class CityDemoController {
     this.afterAction(result.message ?? "Action terminée.");
   }
 
-  private afterAction(message: string): void {
-    this.showResult(message);
+  private afterAction(message: string, warning = false): void {
+    this.showResult(message, warning);
     this.closeContextMenu();
     this.mapView?.update(this.level, this.state.currentPosition, this.state.entities, this.state.character.archetypeId);
     this.render();
     this.renderCharacter();
   }
 
-  private triggerStreetEvent(terrain: TerrainType): void {
+  private triggerStreetEvent(terrain: TerrainType): { message: string; warning: boolean } | null {
+    const messages: string[] = [];
+    let warning = false;
     if (OUTDOOR_TERRAINS.has(terrain) && !this.state.character.inventory?.["Tente"] && Math.random() < 0.12) {
       this.state.character.inventory ??= {};
       this.state.character.inventory["Tente"] = 1;
       this.state.log.unshift("Trouvaille · une tente encore utilisable, abandonnée dans les décombres.");
-      this.showResult("Trouvaille : une tente encore utilisable a été ajoutée à l’inventaire.");
-      this.renderCharacter();
-      this.renderLog();
-      void this.save(false);
+      messages.push("Trouvaille : une tente encore utilisable a été ajoutée à l’inventaire.");
     }
-    if (Math.random() >= 0.18) return;
-    const events = [
-      { title: "Signal radio du secteur nord", stat: "perception" as CharacterStat, difficulty: 12, success: "Le signal révèle une cache : +4 composants.", failure: "Le signal se brouille : fatigue +8." },
-      { title: "Champ de débris instables", stat: "agility" as CharacterStat, difficulty: 12, success: "Tu récupères des câbles : +8 ferraille.", failure: "Une poutre glisse : fatigue +10." },
-      { title: "Pilleurs de ferraille", stat: "strength" as CharacterStat, difficulty: 13, success: "Les maraudeurs fuient : +6 crédits.", failure: "Tu te replies sans blessure : fatigue +12." }
-    ];
-    const event = events[Math.floor(Math.random() * events.length)];
-    const result = this.challengeSystem.rollD20(this.state.character, event.stat, event.difficulty);
-    if (result.success) {
-      if (event.stat === "perception") this.state.resources.technology += 4;
-      else if (event.stat === "agility") this.state.resources.scrap += 8;
-      else this.state.resources.credits += 6;
-      this.state.log.unshift(`${event.title} · réussite (${result.total}/${event.difficulty}).`);
-      this.showResult(`${event.title} · ${event.success}`);
-    } else {
-      const fatigue = this.characterSystem.addFatigue(this.state.character, event.stat === "strength" ? 12 : event.stat === "agility" ? 10 : 8);
-      this.state.log.unshift(`${event.title} · échec (${result.total}/${event.difficulty}) · fatigue +${fatigue}.`);
-      this.showResult(`${event.title} · ${event.failure}`, true);
+    if (Math.random() < 0.18) {
+      const events = [
+        { title: "Signal radio du secteur nord", stat: "perception" as CharacterStat, difficulty: 12, success: "Le signal révèle une cache : +4 composants.", failure: "Le signal se brouille : fatigue +8." },
+        { title: "Champ de débris instables", stat: "agility" as CharacterStat, difficulty: 12, success: "Tu récupères des câbles : +8 ferraille.", failure: "Une poutre glisse : fatigue +10." },
+        { title: "Pilleurs de ferraille", stat: "strength" as CharacterStat, difficulty: 13, success: "Les maraudeurs fuient : +6 crédits.", failure: "Tu te replies sans blessure : fatigue +12." }
+      ];
+      const event = events[Math.floor(Math.random() * events.length)];
+      const result = this.challengeSystem.rollD20(this.state.character, event.stat, event.difficulty);
+      if (result.success) {
+        if (event.stat === "perception") this.state.resources.technology += 4;
+        else if (event.stat === "agility") this.state.resources.scrap += 8;
+        else this.state.resources.credits += 6;
+        this.state.log.unshift(`${event.title} · réussite (${result.total}/${event.difficulty}).`);
+        messages.push(`${event.title} · ${event.success}`);
+      } else {
+        const fatigue = this.characterSystem.addFatigue(this.state.character, event.stat === "strength" ? 12 : event.stat === "agility" ? 10 : 8);
+        this.state.log.unshift(`${event.title} · échec (${result.total}/${event.difficulty}) · fatigue +${fatigue}.`);
+        messages.push(`${event.title} · ${event.failure}`);
+        warning = true;
+      }
     }
-    this.renderResources(); this.renderCharacter(); this.renderLog(); void this.save(false);
+    if (!messages.length) return null;
+    void this.save(false);
+    return { message: messages.join(" | "), warning };
   }
 
   private openInterior(entityId: string): void {
@@ -1173,6 +1178,7 @@ export class CityDemoController {
     this.stopDiceAnimation();
     this.state = createInitialState(); this.selectedCell = null; this.currentInteriorId = null; this.selectedRoomId = null;
     this.activeChallenge = null;
+    this.lastTick = performance.now();
     this.closeContextMenu();
     this.root.querySelector<HTMLElement>("#interior-view")!.hidden = true;
     this.root.querySelector<HTMLElement>("#map-viewport")!.hidden = false;
@@ -1181,17 +1187,12 @@ export class CityDemoController {
   }
 
   private bridgeCost(id: string): Partial<Resources> {
-    return (this.state.entities[id]?.y ?? 0) < 50 ? { scrap: 50, wood: 20, steel: 10, credits: 20 } : { scrap: 70, wood: 30, steel: 15, credits: 10 };
+    return BRIDGE_COST[getBridgeRoute(this.state.entities, id)] ?? BRIDGE_COST[0];
   }
   private refitCost(type: CityEntityType): Partial<Resources> {
-    const costs: Partial<Record<CityEntityType, Partial<Resources>>> = {
-      house: { scrap: 12, wood: 2 }, shop: { scrap: 14, credits: 4 }, workshop: { scrap: 16, wood: 3 },
-      apartment: { scrap: 45, wood: 8, steel: 6 }, warehouse: { scrap: 50, wood: 8, stone: 6 }, factory: { scrap: 60, steel: 10, credits: 10 },
-      police: { scrap: 24, wood: 4, steel: 4 }, hospital: { scrap: 28, wood: 6, steel: 4 }, mall: { scrap: 38, steel: 8, credits: 8 }
-    };
-    return costs[type] ?? {};
+    return REFIT[type]?.cost ?? {};
   }
-  private refitEnergy(type: CityEntityType): number { return ["apartment", "warehouse", "factory", "mall"].includes(type) ? 4 : 2; }
+  private refitEnergy(type: CityEntityType): number { return REFIT[type]?.energy ?? 0; }
   private entityStatus(mode: string, level: number): string {
     if (mode === "repaired") return "Passage ouvert";
     if (mode === "recycled") return "Ruine triée";
