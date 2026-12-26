@@ -1152,6 +1152,8 @@ export class CityDemoController {
     actionMenu.style.removeProperty("right");
     actionMenu.style.removeProperty("bottom");
     if (mapBounds) actionMenu.style.maxWidth = `${Math.max(200, Math.min(320, mapBounds.width - edgeGap * 2))}px`;
+    infoMenu?.style.removeProperty("--context-menu-top");
+    infoMenu?.style.removeProperty("--context-menu-right");
     const bounds = actionMenu.getBoundingClientRect();
     const infoRect = infoMenu?.getBoundingClientRect() ?? null;
     const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, value));
