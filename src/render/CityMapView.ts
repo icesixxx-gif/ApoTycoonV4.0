@@ -150,8 +150,8 @@ export class CityMapView {
     if (positionChanged) this.centerOnPlayer();
   }
 
-  highlight(x: number, y: number): void {
-    this.selected = { x, y };
+  highlight(x: number | null, y?: number): void {
+    this.selected = x === null || y === undefined ? null : { x, y };
     if (!this.initialized) return;
     this.drawOverlays();
   }

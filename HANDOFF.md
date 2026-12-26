@@ -1,5 +1,5 @@
 - État : `npm run typecheck` et `npm run build` passent sans erreur (778 modules, points d'entrée `apo.html`, `index.html`, `asset-editor.html`).
-- Correctif 1 : `REFIT` et `BRIDGE_COST` centralisés dans `src/data/balance.ts` et partagés entre `CityManagementSystem` et l'UI.
-- Correctif 2 : ponts distingués sans seuil `y < 7`/`y < 50` (`getBridgeRoute`, Passage nord/sud) et `terrain = "bridge"` conservé après réparation.
-- Correctif 3 : toasts d'événements de rue combinés (plus d'écrasement immédiat) ; `reset()` remet à zéro `activeChallenge` et `lastTick`.
-- Derniers fichiers modifiés : `src/data/balance.ts`, `src/data/world.ts`, `src/systems/CityManagementSystem.ts`, `src/core/SaveManager.ts`, `src/app/CityDemoController.ts`, `HANDOFF.md`.
+- Ville procédurale (`src/data/world.ts`) : graine fixe `0x41504f34`, quartiers variés, rivière continue et 2 ponts préservés (`0` chevauchement 2×2 sur routes/eau/ponts).
+- Menu contextuel desktop (`src/app/CityDemoController.ts`, `src/city.css`) : placé à côté de la case et du chef avec flip auto (droite → gauche → bas → haut) ; panneau inférieur conservé sur mobile.
+- Désélection : clic extérieur ferme et désélectionne sans activer la case ni l'UI dessous (drag carte préservé) ; `Échap` et `×` désélectionnent via `CityMapView.highlight(null)`.
+- Derniers fichiers modifiés : `src/data/world.ts`, `src/render/CityMapView.ts`, `src/app/CityDemoController.ts`, `src/city.css`, `HANDOFF.md`.

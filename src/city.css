@@ -340,6 +340,7 @@ body{overflow:hidden}
   .context-heading h2{font-size:18px}
   .action-menu{width:min(300px,calc(100vw - 16px));max-height:calc(100dvh - 16px);padding:6px}
   .action-menu .action-button{min-height:40px}
+  .action-backdrop.is-open .action-menu{top:auto!important;bottom:8px!important;left:8px!important;right:8px!important;width:auto!important;max-width:none!important;max-height:45dvh!important}
   .d20{width:82px;height:82px}
   .context-backdrop.is-open{position:fixed!important;inset:0!important;width:auto!important;display:block!important;pointer-events:none!important;background:transparent!important}
   .context-backdrop.is-open .context-menu{position:fixed!important;inset:auto!important;top:80px!important;right:8px!important;bottom:auto!important;left:auto!important;width:min(300px,calc(100vw - 16px))!important;max-height:calc(100dvh - 90px)!important;overflow:auto!important;padding:9px!important;pointer-events:auto!important;border-radius:12px!important}
