@@ -59,16 +59,19 @@ function isValidInteriorProgress(value: unknown): value is GameState["interiorPr
   });
 }
 
+function isValidItemCounts(value: unknown): value is Record<string, number> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value) &&
+    Object.values(value as Record<string, unknown>).every(count => Number.isInteger(count) && (count as number) >= 0);
+}
+
 function hasValidCharacter(value: unknown): value is GameState["character"] {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const character = value as Record<string, unknown>;
-  const inventory = character.inventory;
   const bonuses = character.permanentBonuses;
   return ["warrior", "scout", "thief", "technical"].includes(String(character.archetypeId ?? "")) &&
     Number.isFinite(character.fatigue) && (character.fatigue as number) >= 0 && (character.fatigue as number) <= 100 &&
     Number.isFinite(character.hospitalRestAvailableAt) && (character.hospitalRestAvailableAt as number) >= 0 &&
-    Boolean(inventory) && typeof inventory === "object" && !Array.isArray(inventory) &&
-    Object.values(inventory as Record<string, unknown>).every(count => Number.isInteger(count) && (count as number) >= 0) &&
+    isValidItemCounts(character.inventory) &&
     (bonuses === undefined || (
       Boolean(bonuses) && typeof bonuses === "object" && !Array.isArray(bonuses) &&
       Object.entries(bonuses as Record<string, unknown>).every(([stat, amount]) =>
@@ -82,7 +85,8 @@ function isCurrentSave(value: unknown): value is GameState {
   if (!hasValidCore(value)) return false;
   const save = value as unknown as GameState;
   return save.schemaVersion === 5 && hasValidCharacter(save.character) &&
-    isValidInteriorProgress(save.interiorProgress);
+    isValidInteriorProgress(save.interiorProgress) &&
+    (save.bunkerStash === undefined || isValidItemCounts(save.bunkerStash));
 }
 
 function repairLargeBuildingFootprints(save: GameState): GameState {
@@ -162,7 +166,8 @@ function migrateSave(value: unknown): GameState | null {
           hospitalRestAvailableAt: version === 4 ? legacy.character.hospitalRestAvailableAt : 0,
           inventory: legacy.character?.inventory ?? {}
         },
-    interiorProgress
+    interiorProgress,
+    bunkerStash: isValidItemCounts(legacy.bunkerStash) ? legacy.bunkerStash : {}
   };
   const repaired = repairLargeBuildingFootprints(migrated);
   return isCurrentSave(repaired) ? repaired : null;

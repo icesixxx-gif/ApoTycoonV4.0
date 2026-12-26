@@ -96,6 +96,7 @@ export interface GameState {
   selectedCell: { x: number; y: number } | null;
   explorationCount: number;
   interiorProgress?: Record<string, InteriorProgress>;
+  bunkerStash?: Record<string, number>;
   log: string[];
   lastSavedAt?: number;
 }

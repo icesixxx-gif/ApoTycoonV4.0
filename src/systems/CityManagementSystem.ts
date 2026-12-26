@@ -1,5 +1,14 @@
 import type { CityEntityType, GameState, Resources } from "../core/types";
-import { BRIDGE_COST, REFIT, type ResourceCost } from "../data/balance";
+import { ARCHETYPES } from "../data/archetypes";
+import {
+  BRIDGE_COST,
+  MAX_ENERGY,
+  RATION_COST,
+  RATION_ENERGY_GAIN,
+  RATION_FATIGUE_RECOVERY,
+  REFIT,
+  type ResourceCost
+} from "../data/balance";
 import { getBridgeRoute } from "../data/world";
 import { CHARACTER_RULES, CharacterSystem } from "./CharacterSystem";
 
@@ -161,6 +170,59 @@ export class CityManagementSystem {
   exploreCost(state: GameState, x: number, y: number): number {
     const cell = this.level(state).cells[y]?.[x];
     return EXPLORE_COST[cell?.terrain as CityEntityType | "water"] ?? 2;
+  }
+
+  takeRation(state: GameState): ActionResult {
+    if (state.resources.food < RATION_COST) return { ok: false, reason: "insufficient-resources" };
+    if (state.character.fatigue <= 0 && state.resources.energy >= MAX_ENERGY) return { ok: false, reason: "not-available" };
+    state.resources.food -= RATION_COST;
+    const fatigueBefore = state.character.fatigue;
+    state.character.fatigue = Math.max(0, fatigueBefore - RATION_FATIGUE_RECOVERY);
+    const recoveredFatigue = Math.round(fatigueBefore - state.character.fatigue);
+    const energyBefore = state.resources.energy;
+    state.resources.energy = Math.min(MAX_ENERGY, energyBefore + RATION_ENERGY_GAIN);
+    const gainedEnergy = Math.round((state.resources.energy - energyBefore) * 10) / 10;
+    const message = `Vivres pris (−${RATION_COST} vivres) · fatigue −${recoveredFatigue}, énergie +${gainedEnergy}.`;
+    state.log.unshift(message);
+    return { ok: true, message };
+  }
+
+  carryCapacity(state: GameState): number {
+    const baseStrength = ARCHETYPES[state.character.archetypeId].attributes.strength;
+    const bonusStrength = state.character.permanentBonuses?.strength ?? 0;
+    return 4 + (baseStrength + bonusStrength) * 2;
+  }
+
+  inventoryCount(inventory: Record<string, number> | undefined): number {
+    return Object.values(inventory ?? {}).reduce((sum, count) => sum + Math.max(0, count), 0);
+  }
+
+  depositAllToBunker(state: GameState): ActionResult {
+    const inventory = state.character.inventory ?? {};
+    const entries = Object.entries(inventory).filter(([, count]) => count > 0);
+    if (!entries.length) return { ok: false, reason: "not-available" };
+    const stash = state.bunkerStash ??= {};
+    let totalMoved = 0;
+    for (const [name, count] of entries) {
+      stash[name] = (stash[name] ?? 0) + count;
+      inventory[name] = 0;
+      totalMoved += count;
+    }
+    const message = `Dépôt au Bunker 7 · ${totalMoved} objet${totalMoved > 1 ? "s" : ""} rangé${totalMoved > 1 ? "s" : ""}.`;
+    state.log.unshift(message);
+    return { ok: true, message };
+  }
+
+  withdrawFromBunker(state: GameState, itemName: string): ActionResult {
+    const stash = state.bunkerStash ?? {};
+    if ((stash[itemName] ?? 0) <= 0) return { ok: false, reason: "not-available" };
+    const inventory = state.character.inventory ??= {};
+    if (this.inventoryCount(inventory) >= this.carryCapacity(state)) return { ok: false, reason: "not-available" };
+    stash[itemName] -= 1;
+    inventory[itemName] = (inventory[itemName] ?? 0) + 1;
+    const message = `Retrait du Bunker 7 · ${itemName} repris.`;
+    state.log.unshift(message);
+    return { ok: true, message };
   }
 
   private level(state: GameState) { return state.spaces[state.currentPosition.spaceId].levels.find(({ id }) => id === state.currentPosition.levelId)!; }

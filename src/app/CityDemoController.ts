@@ -6,7 +6,7 @@ import { CityManagementSystem } from "../systems/CityManagementSystem";
 import { CHARACTER_RULES, CharacterSystem } from "../systems/CharacterSystem";
 import { ChallengeSystem, type D20Result } from "../systems/ChallengeSystem";
 import { ARCHETYPES, CHARACTER_STATS, type CharacterStat } from "../data/archetypes";
-import { BRIDGE_COST, REFIT } from "../data/balance";
+import { BRIDGE_COST, MAX_ENERGY, RATION_COST, RATION_ENERGY_GAIN, RATION_FATIGUE_RECOVERY, REFIT } from "../data/balance";
 import { INTERIORS, type InteriorChallenge, type InteriorRoom } from "../data/interiors";
 import { getBridgeRoute } from "../data/world";
 
@@ -17,7 +17,6 @@ const RESOURCE_LABELS: Partial<Record<keyof Resources, string>> = {
 const BUILDING_TYPES = new Set<CityEntityType>(["house", "shop", "workshop", "apartment", "warehouse", "factory", "police", "hospital", "mall"]);
 const FIELD_TYPES = new Set<CityEntityType>(["prairie", "forest", "hills", "mountain"]);
 const OUTDOOR_TERRAINS = new Set<TerrainType>(["grass", "road", "prairie", "forest", "hills", "mountain", "rock", "empty"]);
-const MAX_ENERGY = 40;
 const ARCHETYPE_ICONS: Record<ArchetypeId, string> = {
   warrior: "⚔", scout: "⌖", thief: "◈", technical: "⚙"
 };
@@ -121,6 +120,8 @@ export class CityDemoController {
       void this.save(false);
     });
     this.root.querySelector("#rest-character")?.addEventListener("click", () => this.restAtBunker());
+    this.root.querySelector("#take-ration")?.addEventListener("click", () => this.takeRation());
+    this.root.querySelector("#deposit-bunker")?.addEventListener("click", () => this.depositToBunker());
     this.root.querySelector("#zoom-in")?.addEventListener("click", () => this.mapView?.zoomBy(1.35));
     this.root.querySelector("#zoom-out")?.addEventListener("click", () => this.mapView?.zoomBy(1 / 1.35));
     this.root.querySelector("#recenter-map")?.addEventListener("click", () => this.mapView?.recenter());
@@ -306,6 +307,28 @@ export class CityDemoController {
       });
     }
     const atBunker = this.isAtBunker();
+    const usedSlots = this.management.inventoryCount(character.inventory);
+    const capacity = this.management.carryCapacity(this.state);
+    this.setText("#inventory-capacity", `${usedSlots} / ${capacity}`);
+    const depositButton = this.root.querySelector<HTMLButtonElement>("#deposit-bunker");
+    if (depositButton) depositButton.hidden = !atBunker || usedSlots === 0;
+    const stashHost = this.root.querySelector<HTMLElement>("#bunker-stash");
+    if (stashHost) {
+      stashHost.replaceChildren();
+      const stashEntries = Object.entries(this.state.bunkerStash ?? {}).filter(([, count]) => count > 0);
+      if (atBunker && stashEntries.length > 0) {
+        stashEntries.forEach(([name, count]) => {
+          const item = document.createElement("div"); item.className = "inventory-item";
+          const text = document.createElement("span"); text.textContent = `Coffre · ${name}`;
+          const badge = document.createElement("strong"); badge.textContent = `×${count}`;
+          const take = document.createElement("button"); take.type = "button"; take.className = "tool-button"; take.textContent = "Reprendre";
+          take.disabled = usedSlots >= capacity;
+          take.addEventListener("click", () => this.withdrawFromBunker(name));
+          item.append(text, badge, take);
+          stashHost.append(item);
+        });
+      }
+    }
     select.disabled = !atBunker;
     const restButton = this.root.querySelector<HTMLButtonElement>("#rest-character")!;
     restButton.disabled = !atBunker || (character.fatigue === 0 && this.state.resources.energy >= MAX_ENERGY - 1);
@@ -313,6 +336,13 @@ export class CityDemoController {
     restButton.querySelector(".action-copy small")!.textContent = atBunker
       ? "Jusqu’à +10 énergie et −60 fatigue."
       : "Retourne au bunker pour récupérer.";
+    const rationButton = this.root.querySelector<HTMLButtonElement>("#take-ration");
+    if (rationButton) {
+      rationButton.disabled = atBunker || this.state.resources.food < RATION_COST || (character.fatigue === 0 && this.state.resources.energy >= MAX_ENERGY);
+      rationButton.querySelector(".action-copy small")!.textContent = atBunker
+        ? "Disponible en expédition hors du Bunker 7."
+        : `${RATION_COST} vivres · −${RATION_FATIGUE_RECOVERY} fatigue, +${RATION_ENERGY_GAIN} ⚡.`;
+    }
   }
 
   private restAtBunker(): void {
@@ -325,6 +355,38 @@ export class CityDemoController {
     this.render();
     this.renderCharacter();
     this.showResult("Le chef récupère au Bunker 7.");
+    void this.save(false);
+  }
+
+  private takeRation(): void {
+    if (this.isAtBunker()) return;
+    const result = this.management.takeRation(this.state);
+    if (!result.ok) {
+      return this.showResult(result.reason === "insufficient-resources" ? "Vivres insuffisants." : "Énergie et fatigue déjà optimales.", true);
+    }
+    this.render();
+    this.renderCharacter();
+    this.showResult(result.message);
+    void this.save(false);
+  }
+
+  private depositToBunker(): void {
+    if (!this.isAtBunker()) return;
+    const result = this.management.depositAllToBunker(this.state);
+    if (!result.ok) return;
+    this.renderCharacter();
+    this.renderLog();
+    this.showResult(result.message);
+    void this.save(false);
+  }
+
+  private withdrawFromBunker(itemName: string): void {
+    if (!this.isAtBunker()) return;
+    const result = this.management.withdrawFromBunker(this.state, itemName);
+    if (!result.ok) return this.showResult("Inventaire plein.", true);
+    this.renderCharacter();
+    this.renderLog();
+    this.showResult(result.message);
     void this.save(false);
   }
 

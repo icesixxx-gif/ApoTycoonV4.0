@@ -18,6 +18,7 @@ export function createInitialState(): GameState {
     character: { archetypeId: "scout", fatigue: 0, hospitalRestAvailableAt: 0, inventory: {}, permanentBonuses: {} },
     selectedCell: null,
     explorationCount: 0,
+    bunkerStash: {},
     log: ["L’expédition quitte le Bunker 7. Le centre-ville s’étend sous les cendres."]
   };
 }

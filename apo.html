@@ -71,9 +71,16 @@
               </div>
               <div id="character-stats" class="character-stats"></div>
               <button id="rest-character" class="action-button character-rest" type="button"><span class="action-copy"><strong>Repos au Bunker 7</strong><small>Reviens au point de départ pour te reposer.</small></span><span class="action-cost">+10 ⚡</span></button>
+              <button id="take-ration" class="action-button character-rest" type="button"><span class="action-copy"><strong>Prendre des vivres</strong><small>2 vivres · −25 fatigue, +6 ⚡.</small></span><span class="action-cost">2 ✚</span></button>
             </div>
             <div class="character-tab-view" data-character-view="inventory">
-              <div class="inventory-panel"><span class="eyebrow">INVENTAIRE DU CHEF</span><p class="muted">Objets trouvés : bonus aux tests, risques et récupération.</p><div id="character-inventory" class="inventory-list"></div></div>
+              <div class="inventory-panel">
+                <span class="eyebrow">INVENTAIRE DU CHEF · <strong id="inventory-capacity">0 / 8</strong></span>
+                <p class="muted">Objets trouvés : bonus aux tests, risques et récupération.</p>
+                <div id="character-inventory" class="inventory-list"></div>
+                <button id="deposit-bunker" class="tool-button" type="button" hidden>Déposer au Bunker 7</button>
+                <div id="bunker-stash" class="inventory-list"></div>
+              </div>
             </div>
           </section>
           <section id="sidebar-goal" class="sidebar-panel" aria-labelledby="sidebar-goal-title">

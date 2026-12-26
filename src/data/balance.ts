@@ -24,3 +24,8 @@ export const BRIDGE_COST: readonly ResourceCost[] = [
   { scrap: 50, wood: 20, steel: 10, credits: 20 },
   { scrap: 70, wood: 30, steel: 15, credits: 10 }
 ];
+
+export const RATION_COST = 2;
+export const RATION_FATIGUE_RECOVERY = 25;
+export const RATION_ENERGY_GAIN = 6;
+export const MAX_ENERGY = 40;
