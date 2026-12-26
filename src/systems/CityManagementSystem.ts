@@ -65,12 +65,12 @@ export class CityManagementSystem {
     if (!cell || cell.visibility !== "adjacent" || !this.adjacent(state.currentPosition.x, state.currentPosition.y, x, y)) return { ok: false, reason: "not-adjacent" };
     const cost = EXPLORE_COST[cell.terrain as CityEntityType | "water"] ?? 2;
     if (!spend(state, {}, cost)) return { ok: false, reason: "insufficient-resources" };
-    this.reveal(state, x, y);
+    const bounds = this.reveal(state, x, y);
     const isPassable = cell.walkable || (cell.entityId && state.entities[cell.entityId]?.mode === "repaired");
     if (isPassable) state.currentPosition = { ...state.currentPosition, x, y };
     state.explorationCount += 1;
     state.log.unshift(`Lieu découvert${isPassable ? "" : " · passage bloqué"}.`);
-    this.revealFrontier(state);
+    this.revealFrontier(state, bounds.x, bounds.y, bounds.width, bounds.height);
     return { ok: true, message: isPassable ? "Case découverte." : "Lieu découvert, mais la voie reste bloquée." };
   }
 
@@ -140,7 +140,7 @@ export class CityManagementSystem {
       if (cell) { cell.walkable = true; cell.terrain = "bridge"; cell.label = `${entity.label} réparé`; }
     }
     this.markRestored(state, entity);
-    this.revealFrontier(state);
+    this.revealFrontier(state, entity.x, entity.y, entity.width, entity.height);
     state.log.unshift(`${entity.label} réparé · une voie vers l’autre rive est ouverte.`);
     return { ok: true, message: `${entity.label} réparé. La voie vers l’autre rive est ouverte.` };
   }
@@ -148,7 +148,7 @@ export class CityManagementSystem {
   tick(state: GameState, elapsedSeconds: number): void {
     const seconds = Math.max(0, Math.min(5, elapsedSeconds));
     const energyRecovery = 0.7 * characterSystem.energyRegenMultiplier(state.character);
-    state.resources.energy = Math.min(40, state.resources.energy + energyRecovery * seconds);
+    state.resources.energy = Math.min(MAX_ENERGY, state.resources.energy + energyRecovery * seconds);
     const production = this.production(state);
     for (const [key, amount] of Object.entries(production)) state.resources[key as keyof Resources] += amount! * seconds;
   }
@@ -227,15 +227,20 @@ export class CityManagementSystem {
 
   private level(state: GameState) { return state.spaces[state.currentPosition.spaceId].levels.find(({ id }) => id === state.currentPosition.levelId)!; }
   private adjacent(ax: number, ay: number, bx: number, by: number): boolean { return Math.abs(ax - bx) + Math.abs(ay - by) === 1; }
-  private reveal(state: GameState, x: number, y: number): void {
+  private reveal(state: GameState, x: number, y: number): { x: number; y: number; width: number; height: number } {
     const level = this.level(state); const target = level.cells[y][x];
     if (target.entityId) {
       const entity = state.entities[target.entityId];
-      if (entity) for (let dy = 0; dy < entity.height; dy++) for (let dx = 0; dx < entity.width; dx++) {
-        const part = level.cells[entity.y + dy]?.[entity.x + dx];
-        if (part) { part.visibility = "revealed"; part.explored = true; }
+      if (entity) {
+        for (let dy = 0; dy < entity.height; dy++) for (let dx = 0; dx < entity.width; dx++) {
+          const part = level.cells[entity.y + dy]?.[entity.x + dx];
+          if (part) { part.visibility = "revealed"; part.explored = true; }
+        }
+        return { x: entity.x, y: entity.y, width: entity.width, height: entity.height };
       }
-    } else { target.visibility = "revealed"; target.explored = true; }
+    }
+    target.visibility = "revealed"; target.explored = true;
+    return { x, y, width: 1, height: 1 };
   }
   private markRestored(state: GameState, entity: GameState["entities"][string]): void {
     const level = this.level(state);
@@ -244,13 +249,16 @@ export class CityManagementSystem {
       if (cell) cell.visibility = "restored";
     }
   }
-  private revealFrontier(state: GameState): void {
+  private revealFrontier(state: GameState, startX: number, startY: number, width = 1, height = 1): void {
     const level = this.level(state);
-    for (const row of level.cells) for (const cell of row) {
-      if ((cell.visibility !== "revealed" && cell.visibility !== "restored") || !cell.walkable) continue;
-      for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
-        const neighbor = level.cells[cell.y + dy]?.[cell.x + dx];
-        if (neighbor?.visibility === "unknown") neighbor.visibility = "adjacent";
+    for (let y = startY; y < startY + height; y++) {
+      for (let x = startX; x < startX + width; x++) {
+        const cell = level.cells[y]?.[x];
+        if (!cell || (cell.visibility !== "revealed" && cell.visibility !== "restored") || !cell.walkable) continue;
+        for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+          const neighbor = level.cells[cell.y + dy]?.[cell.x + dx];
+          if (neighbor?.visibility === "unknown") neighbor.visibility = "adjacent";
+        }
       }
     }
   }

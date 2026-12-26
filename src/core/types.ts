@@ -42,6 +42,7 @@ export interface InteriorProgress {
   searchedRoomIds?: string[];
   completedChallenges?: Record<string, { success: boolean; total: number; die: number }>;
   challengeAttempts?: Record<string, number>;
+  rewardClaimed?: boolean;
 }
 export type ArchetypeId = "warrior" | "scout" | "thief" | "technical";
 export interface CharacterState {

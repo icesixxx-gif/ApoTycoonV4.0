@@ -23,10 +23,12 @@ const ARCHETYPE_ICONS: Record<ArchetypeId, string> = {
 const STAT_ICONS: Record<CharacterStat, string> = {
   strength: "⚔", constitution: "♥", agility: "➤", perception: "◉"
 };
+const MAX_LOG_ENTRIES = 100;
 
 interface ChallengeSession {
   roomId: string;
   useAdvantage: boolean;
+  useItem: boolean;
   lastRoll: D20Result | null;
   rerolled: boolean;
   itemBonus: number;
@@ -125,7 +127,7 @@ export class CityDemoController {
       this.mapView?.update(this.level, this.state.currentPosition, this.state.entities, id);
       this.renderCharacter();
       this.renderInterior();
-      this.state.log.unshift(`Archétype du chef d’expédition : ${ARCHETYPES[id].name}.`);
+      this.pushLog(`Archétype du chef d’expédition : ${ARCHETYPES[id].name}.`);
       this.renderLog();
       void this.save(false);
     });
@@ -180,8 +182,13 @@ export class CityDemoController {
     }, { capture: true });
     this.root.querySelector("#exit-interior")?.addEventListener("click", () => this.exitInterior());
     window.addEventListener("keydown", event => {
-      if (event.key === "Escape") {
+      if (event.key !== "Escape") return;
+      if (this.isContextMenuOpen()) {
         this.closeContextMenu(true);
+        return;
+      }
+      const settingsBackdrop = this.root.querySelector<HTMLElement>("#settings-backdrop");
+      if (settingsBackdrop && !settingsBackdrop.hidden) {
         this.closeSettingsPanel();
       }
     });
@@ -193,6 +200,13 @@ export class CityDemoController {
   private get level(): Level {
     const position = this.state.currentPosition;
     return this.state.spaces[position.spaceId].levels.find(item => item.id === position.levelId)!;
+  }
+
+  private pushLog(message: string): void {
+    this.state.log.unshift(message);
+    if (this.state.log.length > MAX_LOG_ENTRIES) {
+      this.state.log.length = MAX_LOG_ENTRIES;
+    }
   }
 
   private openCharacterPanel(tab = "profile"): void {
@@ -288,11 +302,13 @@ export class CityDemoController {
       icon.setAttribute("role", "img");
       icon.setAttribute("aria-label", stat.label);
       icon.textContent = STAT_ICONS[stat.id];
-      item.title = stat.label;
-      const value = document.createElement("strong");
       const base = archetype.attributes[stat.id];
+      const permBonus = character.permanentBonuses?.[stat.id] ?? 0;
       const bonus = archetype.challengeBonus[stat.id] ?? 0;
-      value.textContent = bonus ? `${base}+${bonus}` : `${base}`;
+      const totalBase = base + permBonus;
+      item.title = permBonus > 0 ? `${stat.label} (inclut +${permBonus} permanent)` : stat.label;
+      const value = document.createElement("strong");
+      value.textContent = bonus ? `${totalBase}+${bonus}` : `${totalBase}`;
       item.append(icon, value);
       return item;
     }));
@@ -359,7 +375,7 @@ export class CityDemoController {
     const fatigue = this.characterSystem.restAtBunker(this.state.character);
     const energyBefore = this.state.resources.energy;
     this.state.resources.energy = Math.min(MAX_ENERGY, energyBefore + CHARACTER_RULES.bunkerRestEnergy);
-    this.state.log.unshift(`Repos au Bunker 7 · fatigue −${fatigue}, énergie +${this.state.resources.energy - energyBefore}.`);
+    this.pushLog(`Repos au Bunker 7 · fatigue −${fatigue}, énergie +${this.state.resources.energy - energyBefore}.`);
     this.render();
     this.renderCharacter();
     this.showResult("Le chef récupère au Bunker 7.");
@@ -407,7 +423,7 @@ export class CityDemoController {
       this.state.character.fatigue = Math.max(0, before - 20);
       const recovered = before - this.state.character.fatigue;
       this.state.resources.energy = Math.min(MAX_ENERGY, this.state.resources.energy + 2);
-      this.state.log.unshift(`Ration consommée · fatigue −${recovered}, énergie +2.`);
+      this.pushLog(`Ration consommée · fatigue −${recovered}, énergie +2.`);
       this.showResult(`Ration consommée · fatigue −${recovered}, énergie +2.`);
       this.renderResources(); this.renderCharacter(); this.renderLog(); void this.save(false);
     }
@@ -422,11 +438,11 @@ export class CityDemoController {
     const entity = this.state.entities[entityId];
     const position = this.state.currentPosition;
     const cell = this.level.cells[position.y]?.[position.x];
-    if (!entity || entity.mode !== "restored" || cell?.entityId !== entityId) return;
+    if (!entity || !BUILDING_TYPES.has(entity.type) || entity.mode !== "restored" || cell?.entityId !== entityId) return;
     const recovered = this.characterSystem.restAtRestoredSite(this.state.character);
     const energyBefore = this.state.resources.energy;
     this.state.resources.energy = Math.min(MAX_ENERGY, energyBefore + CHARACTER_RULES.bunkerRestEnergy);
-    this.state.log.unshift(`Repos dans ${entity.label} · fatigue −${recovered}, énergie +${this.state.resources.energy - energyBefore}.`);
+    this.pushLog(`Repos dans ${entity.label} · fatigue −${recovered}, énergie +${this.state.resources.energy - energyBefore}.`);
     this.render();
     this.showResult(`Repos dans ${entity.label}.`);
     void this.save(false);
@@ -444,7 +460,7 @@ export class CityDemoController {
     if (!recovery) return this.showResult("Le lit sera de nouveau disponible après le délai de récupération.", true);
     const energyBefore = this.state.resources.energy;
     this.state.resources.energy = Math.min(MAX_ENERGY, energyBefore + CHARACTER_RULES.hospitalRestEnergy);
-    this.state.log.unshift(`Repos à l’hôpital · fatigue −${recovery.recovered}, énergie +${this.state.resources.energy - energyBefore}.`);
+    this.pushLog(`Repos à l’hôpital · fatigue −${recovery.recovered}, énergie +${this.state.resources.energy - energyBefore}.`);
     this.renderCharacter();
     this.renderResources();
     this.renderLog();
@@ -522,7 +538,9 @@ export class CityDemoController {
         this.afterAction(result.message);
       });
     }
-    if (entity.mode === "restored" && current.x === x && current.y === y) {
+    const onEntity = current.x >= entity.x && current.x < entity.x + entity.width &&
+      current.y >= entity.y && current.y < entity.y + entity.height;
+    if (BUILDING_TYPES.has(entity.type) && entity.mode === "restored" && onEntity) {
       this.addAction(actions, "Se reposer dans ce lieu restauré", "Récupère jusqu’à 60 fatigue et 10 énergie.", {}, () => this.restAtRestoredPlace(cell.entityId!));
     }
     this.addEntityActions(actions, entity.type, entity.mode, entity.level, cell.entityId!);
@@ -606,7 +624,7 @@ export class CityDemoController {
     if (OUTDOOR_TERRAINS.has(terrain) && !this.state.character.inventory?.["Tente"] && Math.random() < 0.12) {
       this.state.character.inventory ??= {};
       this.state.character.inventory["Tente"] = 1;
-      this.state.log.unshift("Trouvaille · une tente encore utilisable, abandonnée dans les décombres.");
+      this.pushLog("Trouvaille · une tente encore utilisable, abandonnée dans les décombres.");
       messages.push("Trouvaille : une tente encore utilisable a été ajoutée à l’inventaire.");
     }
     if (Math.random() < 0.18) {
@@ -621,11 +639,11 @@ export class CityDemoController {
         if (event.stat === "perception") this.state.resources.technology += 4;
         else if (event.stat === "agility") this.state.resources.scrap += 8;
         else this.state.resources.credits += 6;
-        this.state.log.unshift(`${event.title} · réussite (${result.total}/${event.difficulty}).`);
+        this.pushLog(`${event.title} · réussite (${result.total}/${event.difficulty}).`);
         messages.push(`${event.title} · ${event.success}`);
       } else {
         const fatigue = this.characterSystem.addFatigue(this.state.character, event.stat === "strength" ? 12 : event.stat === "agility" ? 10 : 8);
-        this.state.log.unshift(`${event.title} · échec (${result.total}/${event.difficulty}) · fatigue +${fatigue}.`);
+        this.pushLog(`${event.title} · échec (${result.total}/${event.difficulty}) · fatigue +${fatigue}.`);
         messages.push(`${event.title} · ${event.failure}`);
         warning = true;
       }
@@ -649,8 +667,12 @@ export class CityDemoController {
     this.state.interiorProgress[entityId].challengeAttempts ??= {};
     this.activeChallenge = null;
     this.selectedRoomId = this.state.interiorProgress[entityId].visitedRoomIds[0] ?? definition.rooms[0].id;
-    this.state.log.unshift(`Entrée dans ${definition.title}.`);
-    this.root.querySelector<HTMLElement>("#context-backdrop")!.hidden = true;
+    this.pushLog(`Entrée dans ${definition.title}.`);
+    this.closeContextMenu();
+    const mapViewport = this.root.querySelector<HTMLElement>("#map-viewport");
+    const mapControls = this.root.querySelector<HTMLElement>("#map-controls");
+    if (mapViewport) mapViewport.hidden = true;
+    if (mapControls) mapControls.hidden = true;
     this.root.querySelector<HTMLElement>("#interior-view")!.hidden = false;
     this.renderInterior();
     this.renderResources();
@@ -660,23 +682,29 @@ export class CityDemoController {
   }
 
   private openMerchant(entityId: string): void {
+    const entity = this.state.entities[entityId];
     const actions = this.root.querySelector<HTMLElement>("#actions");
-    if (!actions) return;
+    if (!actions || !entity) return;
     actions.replaceChildren();
-    this.renderInspection("Marchand itinérant", "Une caravane de l’Abri 14 s’est installée dans le commerce restauré. Choisis un objet à acheter.", "Échange");
+    this.renderInspection("Marchand itinérant", "Une caravane de l’Abri 14 s’est installée dans le commerce restauré. Choisis un objet à acheter.", `Crédits : ${this.format(this.state.resources.credits)}`);
     ([
       ["Ration compacte", 4, "Récupère 20 fatigue et 2 énergie."],
       ["Lampe de poche", 6, "+2 au prochain test de Perception."],
       ["Pièces détachées", 6, "+2 au prochain test de Constitution."]
-    ] as const).forEach(([name, cost, detail]) => this.addAction(actions, `Acheter · ${name}`, detail, { credits: cost }, () => {
-      if (this.state.resources.credits < cost) return this.showResult("Crédits insuffisants.", true);
-      this.state.resources.credits -= cost;
-      this.state.character.inventory[name] = (this.state.character.inventory[name] ?? 0) + 1;
-      this.state.log.unshift(`Marchand · ${name} acheté pour ${cost} crédits.`);
-      this.showResult(`${name} ajouté à l’inventaire.`);
-      this.renderResources(); this.renderCharacter(); this.renderLog(); void this.save(false);
-    }));
-    this.showContextMenu(this.selectedCell?.x ?? 0, this.selectedCell?.y ?? 0);
+    ] as const).forEach(([name, cost, detail]) => {
+      const owned = this.state.character.inventory?.[name] ?? 0;
+      this.addAction(actions, `Acheter · ${name} (×${owned})`, detail, { credits: cost }, () => {
+        if (this.state.resources.credits < cost) return this.showResult("Crédits insuffisants.", true);
+        this.state.resources.credits -= cost;
+        this.state.character.inventory ??= {};
+        this.state.character.inventory[name] = (this.state.character.inventory[name] ?? 0) + 1;
+        this.pushLog(`Marchand · ${name} acheté pour ${cost} crédits.`);
+        this.showResult(`${name} ajouté à l’inventaire.`);
+        this.renderResources(); this.renderCharacter(); this.renderLog(); void this.save(false);
+        this.openMerchant(entityId);
+      });
+    });
+    this.showContextMenu(entity.x, entity.y);
   }
 
   private exitInterior(): void {
@@ -684,6 +712,10 @@ export class CityDemoController {
     this.activeChallenge = null;
     this.currentInteriorId = null;
     this.root.querySelector<HTMLElement>("#interior-view")!.hidden = true;
+    const mapViewport = this.root.querySelector<HTMLElement>("#map-viewport");
+    const mapControls = this.root.querySelector<HTMLElement>("#map-controls");
+    if (mapViewport) mapViewport.hidden = false;
+    if (mapControls) mapControls.hidden = false;
     this.renderStatus();
     void this.save(false);
   }
@@ -696,9 +728,7 @@ export class CityDemoController {
     const entity = this.state.entities[this.currentInteriorId];
     const definition = entity && INTERIORS[entity.type];
     if (!entity || !definition) {
-      this.currentInteriorId = null;
-      this.activeChallenge = null;
-      this.root.querySelector<HTMLElement>("#interior-view")?.setAttribute("hidden", "");
+      this.exitInterior();
       this.showResult("Le bâtiment n’est plus disponible. Retour à la carte.", true);
       return;
     }
@@ -733,7 +763,12 @@ export class CityDemoController {
         button.append(art);
       }
       const title = document.createElement("strong"); title.textContent = adjacent ? room.name : "Pièce inconnue";
-      const status = document.createElement("small"); status.textContent = visited ? "Explorée" : adjacent ? `À fouiller · ${room.energy} énergie` : "Non révélée";
+      const status = document.createElement("small");
+      status.textContent = visited
+        ? "Explorée"
+        : adjacent
+          ? (affordable ? `À fouiller · ${room.energy} énergie` : `Énergie insuffisante (${room.energy} ⚡)`)
+          : "Non révélée";
       button.append(title, status);
       button.addEventListener("click", () => this.selectRoom(room, visited));
       grid.append(button);
@@ -814,13 +849,13 @@ export class CityDemoController {
       const risk = room.risks[Math.floor(Math.random() * room.risks.length)];
       const fatigue = this.characterSystem.addFatigue(this.state.character, risk.fatigue);
       const energyLoss = Math.min(this.state.resources.energy, risk.energyLoss ?? 0);
-      if (energyLoss > 0) this.spendExpeditionEnergy(energyLoss);
+      if (energyLoss > 0) this.state.resources.energy = Math.max(0, this.state.resources.energy - energyLoss);
       incident = `Incident : ${risk.name}. ${risk.description} Fatigue +${fatigue}${energyLoss ? ` · énergie −${energyLoss}` : ""}.`;
       message += ` ${incident}`;
     } else {
       message += " Tu repars sans incident.";
     }
-    this.state.log.unshift(`${room.name} fouillée · ${amount} ${rewardName}${incident ? " · incident" : " · sans incident"}.`);
+    this.pushLog(`${room.name} fouillée · ${amount} ${rewardName}${incident ? " · incident" : " · sans incident"}.`);
     this.renderInterior();
     this.setText("#room-copy", room.description);
     this.showRoomOutcome(
@@ -866,12 +901,12 @@ export class CityDemoController {
     if (attempts > 0) {
       if (this.state.resources.energy < 2) return this.showResult("Il faut 2 énergies pour retenter ce défi.", true);
       this.spendExpeditionEnergy(2);
-      this.state.log.unshift(`Nouvelle tentative · ${challenge.title} · 2 énergie.`);
+      this.pushLog(`Nouvelle tentative · ${challenge.title} · 2 énergie.`);
       this.renderResources();
       this.renderLog();
       void this.save(false);
     }
-    this.activeChallenge = { roomId: this.selectedRoomId ?? challenge.id, useAdvantage: false, lastRoll: null, rerolled: false, itemBonus: 0, rolling: false };
+    this.activeChallenge = { roomId: this.selectedRoomId ?? challenge.id, useAdvantage: false, useItem: false, lastRoll: null, rerolled: false, itemBonus: 0, rolling: false };
     this.renderInterior();
   }
 
@@ -893,6 +928,20 @@ export class CityDemoController {
     });
     options.append(advantage, document.createTextNode("Avantage · lancer 2d20 et garder le meilleur (1 usage)"));
     panel.append(options);
+
+    const eligibleItem = challenge.stat === "perception" ? "Lampe de poche" : challenge.stat === "constitution" ? "Pièces détachées" : undefined;
+    const itemCount = eligibleItem ? (this.state.character.inventory?.[eligibleItem] ?? 0) : 0;
+    if (eligibleItem && itemCount > 0) {
+      const itemOption = document.createElement("label"); itemOption.className = "challenge-options";
+      const itemCheck = document.createElement("input"); itemCheck.type = "checkbox";
+      itemCheck.checked = session.useItem; itemCheck.disabled = session.lastRoll !== null || session.rolling;
+      itemCheck.addEventListener("change", () => {
+        session.useItem = itemCheck.checked;
+        this.renderInterior();
+      });
+      itemOption.append(itemCheck, document.createTextNode(`Utiliser ${eligibleItem} (+2, stock ×${itemCount})`));
+      panel.append(itemOption);
+    }
 
     if (session.rolling) {
       const rollingNote = document.createElement("p"); rollingNote.className = "d20-rolling-note";
@@ -925,7 +974,7 @@ export class CityDemoController {
       roll.textContent = "Lancer le d20";
       roll.addEventListener("click", () => this.rollRoomChallenge(false));
       panel.append(roll);
-      const note = document.createElement("p"); note.textContent = "Le résultat animé applique les caractéristiques, le bonus d’archétype et les objets utilisés.";
+      const note = document.createElement("p"); note.textContent = "Le résultat animé applique les caractéristiques, le bonus d’archétype et l’objet coché (consommé uniquement à la validation).";
       panel.append(note);
     }
     const cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "tool-button";
@@ -942,13 +991,11 @@ export class CityDemoController {
     const definition = entity && INTERIORS[entity.type];
     const challenge = definition?.rooms.find(room => room.id === this.selectedRoomId)?.challenge;
     if (!challenge) return;
-    if (!reroll && session.itemBonus === 0) {
+    if (!reroll && session.itemBonus === 0 && session.useItem) {
       const itemName = challenge.stat === "perception" ? "Lampe de poche" : challenge.stat === "constitution" ? "Pièces détachées" : undefined;
       if (itemName && (this.state.character.inventory?.[itemName] ?? 0) > 0) {
-        this.state.character.inventory[itemName] -= 1;
         session.itemBonus = 2;
         session.itemName = itemName;
-        this.showResult(`${itemName} utilisé · bonus +2 au test.`);
       }
     }
     const result = this.challengeSystem.rollD20(this.state.character, challenge.stat, challenge.difficulty, session.useAdvantage, Math.random, session.itemBonus);
@@ -981,18 +1028,22 @@ export class CityDemoController {
 
   private finishRoomChallenge(challenge: InteriorChallenge, result: D20Result): void {
     if (!this.currentInteriorId) return;
+    const session = this.activeChallenge;
     this.state.interiorProgress ??= {};
     const progress = this.state.interiorProgress[this.currentInteriorId] ??= { visitedRoomIds: [], completedChallenges: {} };
     progress.completedChallenges ??= {};
     progress.challengeAttempts ??= {};
     if (progress.completedChallenges[challenge.id]) return;
+    if (session?.itemName && (this.state.character.inventory?.[session.itemName] ?? 0) > 0) {
+      this.state.character.inventory[session.itemName] -= 1;
+    }
     const attempts = (progress.challengeAttempts[challenge.id] ?? 0) + 1;
     progress.challengeAttempts[challenge.id] = attempts;
     const finalResult = result.success || attempts >= 2;
     if (finalResult) progress.completedChallenges[challenge.id] = { success: result.success, total: result.total, die: result.die };
     const fatigue = result.success ? 0 : this.characterSystem.addFatigue(this.state.character, challenge.failureFatigue);
     const message = result.success ? challenge.successText : `${challenge.failureText} Fatigue +${fatigue}.${finalResult ? "" : " Une dernière tentative est possible pour 2 énergie."}`;
-    this.state.log.unshift(`${challenge.title} · ${result.success ? "réussite" : `échec non létal, tentative ${attempts}/2`} (${result.total}/DD ${result.difficulty}).`);
+    this.pushLog(`${challenge.title} · ${result.success ? "réussite" : `échec non létal, tentative ${attempts}/2`} (${result.total}/DD ${result.difficulty}).`);
     this.activeChallenge = null;
     this.renderInterior();
     this.setText("#room-copy", `${challenge.title} · ${message}`);
@@ -1036,9 +1087,9 @@ export class CityDemoController {
       if (this.state.resources.energy < room.energy) return this.showResult("Énergie insuffisante pour fouiller cette pièce.", true);
       this.spendExpeditionEnergy(room.energy);
       progress.visitedRoomIds.push(room.id);
-      this.state.log.unshift(`${definition.title} · ${room.name} explorée.`);
+      this.pushLog(`${definition.title} · ${room.name} explorée.`);
       this.showResult(`${room.name} explorée.`);
-      if (progress.visitedRoomIds.length >= definition.rooms.length) this.grantInteriorReward(entity.type);
+      if (progress.visitedRoomIds.length >= definition.rooms.length) this.grantInteriorReward(this.currentInteriorId, entity.type);
       this.renderResources();
       this.renderLog();
       void this.save(false);
@@ -1047,7 +1098,7 @@ export class CityDemoController {
     this.renderInterior();
   }
 
-  private grantInteriorReward(type: CityEntityType): void {
+  private grantInteriorReward(entityId: string, type: CityEntityType): void {
     const rewards: Partial<Record<CityEntityType, { item: string; stat: CharacterStat; text: string }>> = {
       police: { item: "Insigne du commissariat", stat: "strength", text: "+1 Force permanente" },
       hospital: { item: "Bracelet médical", stat: "constitution", text: "+1 Constitution permanente" },
@@ -1055,12 +1106,15 @@ export class CityDemoController {
     };
     const reward = rewards[type];
     if (!reward) return;
+    this.state.interiorProgress ??= {};
+    const progress = this.state.interiorProgress[entityId] ??= { visitedRoomIds: [] };
+    if (progress.rewardClaimed) return;
+    progress.rewardClaimed = true;
     this.state.character.permanentBonuses ??= {};
     this.state.character.inventory ??= {};
-    if (this.state.character.inventory[reward.item]) return;
     this.state.character.permanentBonuses[reward.stat] = (this.state.character.permanentBonuses[reward.stat] ?? 0) + 1;
-    this.state.character.inventory[reward.item] = 1;
-    this.state.log.unshift(`Récompense majeure · ${reward.item} : ${reward.text}.`);
+    this.state.character.inventory[reward.item] = (this.state.character.inventory[reward.item] ?? 0) + 1;
+    this.pushLog(`Récompense majeure · ${reward.item} : ${reward.text}.`);
     this.showResult(`Bâtiment sécurisé · ${reward.item} (${reward.text}).`);
   }
 
@@ -1421,6 +1475,10 @@ export class CityDemoController {
       this.closeSettingsPanel();
       const interiorView = this.root.querySelector<HTMLElement>("#interior-view");
       if (interiorView) interiorView.hidden = true;
+      const mapViewport = this.root.querySelector<HTMLElement>("#map-viewport");
+      const mapControls = this.root.querySelector<HTMLElement>("#map-controls");
+      if (mapViewport) mapViewport.hidden = false;
+      if (mapControls) mapControls.hidden = false;
       this.mountMap();
       this.render();
       this.showResult("Sauvegarde importée avec succès.");
