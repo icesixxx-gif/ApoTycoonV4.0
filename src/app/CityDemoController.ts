@@ -390,14 +390,14 @@ export class CityDemoController {
     host.replaceChildren();
     this.mapView = new CityMapView(
       host, this.level, this.state.currentPosition, this.state.entities,
-      (x, y) => this.selectCell(x, y),
+      (x, y, cursor) => this.selectCell(x, y, cursor),
       zoom => this.setText("#zoom-level", `${Math.round(zoom * 100)} %`),
       this.state.character.archetypeId
     );
     void this.mapView.init().then(() => this.mapView?.update(this.level, this.state.currentPosition, this.state.entities, this.state.character.archetypeId));
   }
 
-  private selectCell(x: number, y: number): void {
+  private selectCell(x: number, y: number, cursor?: { x: number; y: number }): void {
     if (this.suppressNextMapSelect) {
       this.suppressNextMapSelect = false;
       return;
@@ -423,7 +423,7 @@ export class CityDemoController {
         this.afterAction(streetEvent?.message ?? result.message, streetEvent?.warning ?? false);
         this.selectCell(x, y);
       });
-      this.showContextMenu(x, y);
+      this.showContextMenu(x, y, cursor);
       return;
     }
 
@@ -1106,7 +1106,7 @@ export class CityDemoController {
     }
   }
 
-  private showContextMenu(x: number, y: number): void {
+  private showContextMenu(x: number, y: number, cursor?: { x: number; y: number }): void {
     const backdrop = this.root.querySelector<HTMLElement>("#context-backdrop");
     const actionBackdrop = this.root.querySelector<HTMLElement>("#action-backdrop");
     const actionMenu = this.root.querySelector<HTMLElement>("#action-menu");
@@ -1116,7 +1116,7 @@ export class CityDemoController {
     const tile = rawTile
       ? new DOMRect(rawTile.left, rawTile.top, rawTile.width, rawTile.height)
       : point ? new DOMRect(point.x - 16, point.y - 16, 32, 32) : null;
-    if (!backdrop || !actionBackdrop || !actionMenu || !tile) return;
+    if (!backdrop || !actionBackdrop || !actionMenu || (!tile && !cursor)) return;
 
     backdrop.hidden = false;
     actionBackdrop.hidden = false;
@@ -1135,6 +1135,29 @@ export class CityDemoController {
       return;
     }
 
+    const edgeGap = 12;
+    const mapBounds = this.root.querySelector<HTMLElement>("#map-viewport")?.getBoundingClientRect() ?? null;
+    actionMenu.style.removeProperty("right");
+    actionMenu.style.removeProperty("bottom");
+    if (mapBounds) actionMenu.style.maxWidth = `${Math.max(200, Math.min(320, mapBounds.width - edgeGap * 2))}px`;
+    infoMenu?.style.removeProperty("--context-menu-top");
+    infoMenu?.style.removeProperty("--context-menu-right");
+    const bounds = actionMenu.getBoundingClientRect();
+
+    // Initial "Explorer" menu: open directly under the click cursor (clamped to screen).
+    if (cursor) {
+      const menuStyle = window.getComputedStyle(actionMenu);
+      const insetX = Number.parseFloat(menuStyle.borderLeftWidth) + Number.parseFloat(menuStyle.paddingLeft);
+      const insetY = Number.parseFloat(menuStyle.borderTopWidth) + Number.parseFloat(menuStyle.paddingTop);
+      const left = Math.max(edgeGap, Math.min(window.innerWidth - bounds.width - edgeGap, cursor.x - insetX));
+      const top = Math.max(edgeGap, Math.min(window.innerHeight - bounds.height - edgeGap, cursor.y - insetY));
+      actionMenu.style.left = `${left}px`;
+      actionMenu.style.top = `${top}px`;
+      this.moveContextMenuIfOverlapping(infoMenu, actionMenu, mapBounds, tile);
+      return;
+    }
+
+    if (!tile) return;
     // Build a keep-clear rectangle covering the selected tile (and the player if on/adjacent to it).
     const playerPos = this.state.currentPosition;
     const playerTile = Math.abs(playerPos.x - x) <= 1 && Math.abs(playerPos.y - y) <= 1
@@ -1146,15 +1169,7 @@ export class CityDemoController {
     const avoidBottom = Math.max(tile.bottom, playerTile?.bottom ?? tile.bottom);
     const avoid = new DOMRect(avoidLeft, avoidTop, avoidRight - avoidLeft, avoidBottom - avoidTop);
 
-    const edgeGap = 12;
     const tileGap = 14;
-    const mapBounds = this.root.querySelector<HTMLElement>("#map-viewport")?.getBoundingClientRect() ?? null;
-    actionMenu.style.removeProperty("right");
-    actionMenu.style.removeProperty("bottom");
-    if (mapBounds) actionMenu.style.maxWidth = `${Math.max(200, Math.min(320, mapBounds.width - edgeGap * 2))}px`;
-    infoMenu?.style.removeProperty("--context-menu-top");
-    infoMenu?.style.removeProperty("--context-menu-right");
-    const bounds = actionMenu.getBoundingClientRect();
     const infoRect = infoMenu?.getBoundingClientRect() ?? null;
     const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, value));
     const rectsOverlap = (left: number, top: number, w: number, h: number, rect: DOMRect, pad = 0): boolean =>

@@ -1,5 +1,5 @@
 - État : `npm run typecheck` et `npm run build` passent sans erreur (778 modules, points d'entrée `apo.html`, `index.html`, `asset-editor.html`).
 - Ville procédurale (`src/data/world.ts`) : graine fixe `0x41504f34`, quartiers variés, rivière continue et 2 ponts préservés (`0` chevauchement 2×2).
-- Menu contextuel desktop (`src/app/CityDemoController.ts`, `src/city.css`) : 1er clic frontière ouvre uniquement « Explorer » ; après exploration, le menu suivant se repositionne à côté de la case/du chef (droite → gauche → bas → haut) avec réinitialisation de `#context-menu`.
+- Menu contextuel desktop (`src/app/CityDemoController.ts`, `src/city.css`) : menu initial « Explorer » ouvert sous le curseur (clamp écran) ; menu suivant après exploration placé à côté de la case/du chef (droite → gauche → bas → haut).
 - Désélection : clic extérieur ferme et désélectionne sans activer la case ni l'UI dessous (drag carte préservé) ; `Échap` et `×` désélectionnent via `CityMapView.highlight(null)`.
 - Derniers fichiers modifiés : `src/app/CityDemoController.ts`, `HANDOFF.md`.
