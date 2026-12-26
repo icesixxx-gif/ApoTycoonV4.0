@@ -1,3 +1,5 @@
+import { resolveAssetUrl } from "../core/assetUrl";
+
 type AssetEntry = { file: string; category: string; url: string; width?: number; height?: number };
 type ReferenceEntry = { file: string; url: string; role: "Planche de style" | "Référence graphique" };
 
@@ -64,7 +66,7 @@ export class AssetEditor {
         <header class="asset-editor-head"><div><span class="eyebrow">ATELIER GRAPHIQUE</span><h2 id="asset-editor-title">Éditeur d’assets</h2><p>Prépare une image, puis exporte-la dans le format de ton choix.</p></div><button class="context-close" data-editor="close" aria-label="Fermer">×</button></header>
         <div class="asset-editor-body">
           <aside class="asset-library"><div class="asset-library-head"><strong>Bibliothèque</strong><button class="tool-button" data-editor="import">＋ Importer</button></div><input class="asset-search" placeholder="Rechercher un asset…" aria-label="Rechercher un asset"><div class="asset-drop" data-editor="import">Dépose tes images ici<br><small>PNG, JPG, WEBP, SVG</small></div><div class="asset-library-grid"></div><section class="reference-panel"><div class="asset-library-head"><strong>Références</strong><button class="tool-button" data-editor="references">＋ Ajouter</button></div><p>Ajoute une planche de style ou des images pour guider le brief.</p><div class="reference-list"></div></section></aside>
-          <main class="asset-workspace"><div class="asset-toolbar"><div><strong class="asset-name">Aucun asset sélectionné</strong><small class="asset-meta">—</small></div><div class="asset-toolbar-actions"><button class="tool-button" data-editor="fit">Ajuster</button><button class="tool-button" data-editor="reset">Réinitialiser</button></div></div><div class="asset-canvas-wrap"><div class="asset-checker"><canvas></canvas><div class="asset-crop-frame" aria-hidden="true"></div></div><div class="asset-empty">Choisis un asset ou importe une image pour commencer.</div></div><div class="asset-controls"><div class="asset-control-group"><span>Zoom</span><button class="tool-button" data-editor="zoom-out">−</button><span class="asset-zoom">100 %</span><button class="tool-button" data-editor="zoom-in">＋</button></div><div class="asset-control-group"><button class="tool-button" data-editor="left">↶ Rotation</button><button class="tool-button" data-editor="flip-x">↔ Miroir X</button><button class="tool-button" data-editor="flip-y">↕ Miroir Y</button><label class="asset-check"><input type="checkbox" checked data-editor="crop-toggle"> Recadrage carré</label></div></div><section class="asset-prompt-panel"><div class="asset-prompt-heading"><div><span class="eyebrow">BRIEF IA</span><strong>Travailler sur cet asset</strong></div><span class="asset-prompt-badge">PRÊT À COPIER</span></div><textarea class="asset-prompt" placeholder="Ex. Remplace le toit par une tôle rouillée, conserve la perspective isométrique, le contour et la palette post-apocalyptique. Aucun texte, aucun filigrane."></textarea><div class="asset-prompt-row"><label>À éviter <input class="asset-negative-prompt" placeholder="texte, logo, flou, artefacts…"></label><div><button class="tool-button" data-editor="prompt-copy">Copier le prompt</button><button class="tool-button" data-editor="prompt-export">Exporter le brief</button></div></div></section><footer class="asset-export"><label>Format <select data-editor="format"><option value="png">PNG transparent</option><option value="jpeg">JPEG</option><option value="webp">WEBP</option></select></label><button class="tool-button" data-editor="download">⇩ Télécharger l’asset</button></footer></main>
+          <main class="asset-workspace"><div class="asset-toolbar"><div><strong class="asset-name">Aucun asset sélectionné</strong><small class="asset-meta">—</small></div><div class="asset-toolbar-actions"><button class="tool-button" data-editor="fit">Ajuster</button><button class="tool-button" data-editor="reset">Réinitialiser</button></div></div><div class="asset-canvas-wrap"><div class="asset-checker"><canvas></canvas><div class="asset-crop-frame" aria-hidden="true"></div></div><div class="asset-empty">Choisis un asset ou importe une image pour commencer.</div></div><div class="asset-controls"><div class="asset-control-group"><span>Zoom</span><button class="tool-button" data-editor="zoom-out">−</button><span class="asset-zoom">100 %</span><button class="tool-button" data-editor="zoom-in">＋</button></div><div class="asset-control-group"><button class="tool-button" data-editor="left">↶ Rotation</button><button class="tool-button" data-editor="flip-x">↔ Miroir X</button><button class="tool-button" data-editor="flip-y">↕ Miroir Y</button><label class="asset-check"><input type="checkbox" checked data-editor="crop-toggle"> Recadrage carré</label></div></div><section class="asset-prompt-panel"><div class="asset-prompt-heading"><div><span class="eyebrow">BRIEF IA</span><strong>Travailler sur cet asset</strong></div><span class="asset-prompt-badge">PRÊT À COPIER</span></div><textarea class="asset-prompt" placeholder="Ex. Remplace le toit par une tôle rouillée, vue orthographique verticale stricte à 90° (nadir), fond transparent réel, sans bordure ni ombre portée extérieure, palette post-apocalyptique. Aucun texte, aucun filigrane."></textarea><div class="asset-prompt-row"><label>À éviter <input class="asset-negative-prompt" placeholder="texte, logo, flou, artefacts, ombre portée…"></label><div><button class="tool-button" data-editor="prompt-copy">Copier le prompt</button><button class="tool-button" data-editor="prompt-export">Exporter le brief</button></div></div></section><footer class="asset-export"><label>Format <select data-editor="format"><option value="png">PNG transparent</option><option value="jpeg">JPEG</option><option value="webp">WEBP</option></select></label><button class="tool-button" data-editor="download">⇩ Télécharger l’asset</button></footer></main>
         </div>
         <p class="asset-hint">Glisse l’image pour la déplacer · molette pour zoomer · le recadrage exporte uniquement la zone visible.</p>
       </section>`;
@@ -135,18 +137,55 @@ export class AssetEditor {
   }
 
   async loadLibrary(): Promise<void> {
+    try {
+      const response = await fetch(resolveAssetUrl("assets/apotycoon/manifest.json"));
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const manifest = await response.json() as Record<string, Array<{ file: string; width?: number; height?: number }>> | { assets?: Array<{ id?: string; file: string; category?: string; width?: number; height?: number }> };
+      const entries: AssetEntry[] = [];
+      if (Array.isArray((manifest as { assets?: unknown }).assets)) {
+        for (const item of (manifest as { assets: Array<{ id?: string; file: string; category?: string; width?: number; height?: number }> }).assets) {
+          entries.push({
+            file: item.file,
+            category: item.category ?? item.id ?? "assets",
+            url: resolveAssetUrl(`assets/apotycoon/${item.file}`),
+            width: item.width,
+            height: item.height
+          });
+        }
+      } else {
+        for (const [category, items] of Object.entries(manifest as Record<string, Array<{ file: string; width?: number; height?: number }>>)) {
+          if (!Array.isArray(items)) continue;
+          for (const item of items) {
+            entries.push({
+              ...item,
+              category,
+              url: resolveAssetUrl(`assets/apotycoon/${item.file}`)
+            });
+          }
+        }
+      }
+      if (entries.length > 0) {
+        this.library.splice(0, this.library.length, ...entries);
+        this.renderLibrary();
+        return;
+      }
+    } catch {
+      // Fallback sur les catégories générées si manifest.json est absent
+    }
+
     this.library.splice(0, this.library.length, ...GENERATED_ASSET_CATEGORIES.map(category => {
       const file = `${category}.png`;
       return {
         file,
         category,
-        url: new URL(`generated/${category}/${file}`, document.baseURI).href
+        url: resolveAssetUrl(`generated/${category}/${file}`)
       };
     }));
     this.renderLibrary();
   }
 
   open(): void { this.backdrop.hidden = false; this.renderLibrary(); }
+
   private bind(): void {
     this.backdrop.addEventListener("click", event => { const target = event.target as HTMLElement; const action = target.closest<HTMLElement>("[data-editor]")?.dataset.editor; if (action) this.action(action); if (event.target === this.backdrop) this.close(); });
     this.backdrop.querySelector(".asset-search")?.addEventListener("input", event => this.renderLibrary((event.target as HTMLInputElement).value));
@@ -198,7 +237,7 @@ export class AssetEditor {
     const prompt = this.backdrop.querySelector<HTMLTextAreaElement>(".asset-prompt")?.value.trim() || "Décris la modification souhaitée pour cet asset.";
     const avoid = this.backdrop.querySelector<HTMLInputElement>(".asset-negative-prompt")?.value.trim();
     const refs = this.references.length ? `\nReference images:\n${this.references.map((reference, index) => `- Image ${index + 1}: ${reference.role}; ${reference.file}; use it as visual guidance only, do not copy unrelated objects.`).join("\n")}` : "\nReference images: none provided.";
-    return `Use case: precise-object-edit\nAsset type: ApoTycoon game asset\nAsset role: ${this.state.assetKind}\nFootprint: ${this.state.footprint} grid cells\nAnchor: ${this.state.anchor}\nPrimary request: ${prompt}\nInput image: ${this.state.sourceName || "asset"} — edit target; preserve the existing silhouette, perspective, and readable edges unless explicitly asked otherwise.${refs}\nConstraints: harmonize palette, line weight, lighting, and material language with the references; preserve the game’s visual coherence; keep the full subject inside the ${this.state.footprint} footprint; transparent background when appropriate; no text or watermark.${avoid ? `\nAvoid: ${avoid}` : ""}`;
+    return `Use case: precise-object-edit\nAsset type: ApoTycoon game asset\nAsset role: ${this.state.assetKind}\nFootprint: ${this.state.footprint} grid cells\nAnchor: ${this.state.anchor}\nCamera: strict 90-degree vertical orthographic top-down view (nadir), no perspective tilt, no side facades.\nPrimary request: ${prompt}\nInput image: ${this.state.sourceName || "asset"} — edit target; preserve the existing silhouette, strict nadir 90-degree view, and readable edges unless explicitly asked otherwise.${refs}\nConstraints: harmonize palette, line weight, lighting, and material language with the references; preserve the game’s visual coherence; keep the full subject inside the ${this.state.footprint} footprint; true transparent background, no border, no outer drop shadow; no text or watermark.${avoid ? `\nAvoid: ${avoid}` : ""}`;
   }
 
   private async copyPrompt(): Promise<void> { await navigator.clipboard?.writeText(this.promptText()); }
@@ -206,7 +245,7 @@ export class AssetEditor {
 
   private renderLibrary(filter = ""): void {
     const needle = filter.toLowerCase();
-    this.libraryHost.innerHTML = this.library.filter(item => `${item.file} ${item.category}`.toLowerCase().includes(needle)).map((item, index) => `<button class="asset-thumb" data-library-index="${this.library.indexOf(item)}" title="${item.file}"><img src="${item.url}" alt=""><span>${item.file}</span></button>`).join("") || `<p class="asset-empty-library">Aucun résultat.</p>`;
+    this.libraryHost.innerHTML = this.library.filter(item => `${item.file} ${item.category}`.toLowerCase().includes(needle)).map(item => `<button class="asset-thumb" data-library-index="${this.library.indexOf(item)}" title="${item.file}"><img src="${item.url}" alt=""><span>${item.file}</span></button>`).join("") || `<p class="asset-empty-library">Aucun résultat.</p>`;
     this.libraryHost.querySelectorAll<HTMLElement>("[data-library-index]").forEach(item => item.addEventListener("click", () => this.select(this.library[Number(item.dataset.libraryIndex)])));
   }
 

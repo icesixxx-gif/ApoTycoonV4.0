@@ -1,0 +1,231 @@
+{
+  "generatedAt": "2026-12-26T11:45:43.018Z",
+  "count": 45,
+  "assets": [
+    {
+      "file": "apartment-states.png",
+      "category": "apartment-states",
+      "source": "assets/generated/apartment-states/apartment-states.png"
+    },
+    {
+      "file": "brand-mark.png",
+      "category": "brand-mark",
+      "source": "assets/generated/brand-mark/brand-mark.png"
+    },
+    {
+      "file": "bridges.png",
+      "category": "bridges",
+      "source": "assets/generated/bridges/bridges.png"
+    },
+    {
+      "file": "bunker-states.png",
+      "category": "bunker-states",
+      "source": "assets/generated/bunker-states/bunker-states.png"
+    },
+    {
+      "file": "cache-traps-clues.png",
+      "category": "cache-traps-clues",
+      "source": "assets/generated/cache-traps-clues/cache-traps-clues.png"
+    },
+    {
+      "file": "crop-levels.png",
+      "category": "crop-levels",
+      "source": "assets/generated/crop-levels/crop-levels.png"
+    },
+    {
+      "file": "encounter-icons.png",
+      "category": "encounter-icons",
+      "source": "assets/generated/encounter-icons/encounter-icons.png"
+    },
+    {
+      "file": "faction-emblems.png",
+      "category": "faction-emblems",
+      "source": "assets/generated/faction-emblems/faction-emblems.png"
+    },
+    {
+      "file": "factory-states.png",
+      "category": "factory-states",
+      "source": "assets/generated/factory-states/factory-states.png"
+    },
+    {
+      "file": "forests.png",
+      "category": "forests",
+      "source": "assets/generated/forests/forests.png"
+    },
+    {
+      "file": "gear-icons.png",
+      "category": "gear-icons",
+      "source": "assets/generated/gear-icons/gear-icons.png"
+    },
+    {
+      "file": "gold-site-levels.png",
+      "category": "gold-site-levels",
+      "source": "assets/generated/gold-site-levels/gold-site-levels.png"
+    },
+    {
+      "file": "hills.png",
+      "category": "hills",
+      "source": "assets/generated/hills/hills.png"
+    },
+    {
+      "file": "hospital-states.png",
+      "category": "hospital-states",
+      "source": "assets/generated/hospital-states/hospital-states.png"
+    },
+    {
+      "file": "house-states.png",
+      "category": "house-states",
+      "source": "assets/generated/house-states/house-states.png"
+    },
+    {
+      "file": "interior-hospital.png",
+      "category": "interior-hospital",
+      "source": "assets/generated/interior-hospital/interior-hospital.png"
+    },
+    {
+      "file": "interior-mall.png",
+      "category": "interior-mall",
+      "source": "assets/generated/interior-mall/interior-mall.png"
+    },
+    {
+      "file": "interior-police.png",
+      "category": "interior-police",
+      "source": "assets/generated/interior-police/interior-police.png"
+    },
+    {
+      "file": "iron-site-levels.png",
+      "category": "iron-site-levels",
+      "source": "assets/generated/iron-site-levels/iron-site-levels.png"
+    },
+    {
+      "file": "large-sawmill-levels.png",
+      "category": "large-sawmill-levels",
+      "source": "assets/generated/large-sawmill-levels/large-sawmill-levels.png"
+    },
+    {
+      "file": "mall-states.png",
+      "category": "mall-states",
+      "source": "assets/generated/mall-states/mall-states.png"
+    },
+    {
+      "file": "mountain.png",
+      "category": "mountain",
+      "source": "assets/generated/mountain/mountain.png"
+    },
+    {
+      "file": "narrative-landmarks.png",
+      "category": "narrative-landmarks",
+      "source": "assets/generated/narrative-landmarks/narrative-landmarks.png"
+    },
+    {
+      "file": "npc-characters.png",
+      "category": "npc-characters",
+      "source": "assets/generated/npc-characters/npc-characters.png"
+    },
+    {
+      "file": "player-classes.png",
+      "category": "player-classes",
+      "source": "assets/generated/player-classes/player-classes.png"
+    },
+    {
+      "file": "player-directions.png",
+      "category": "player-directions",
+      "source": "assets/generated/player-directions/player-directions.png"
+    },
+    {
+      "file": "player-portraits.png",
+      "category": "player-portraits",
+      "source": "assets/generated/player-portraits/player-portraits.png"
+    },
+    {
+      "file": "police-states.png",
+      "category": "police-states",
+      "source": "assets/generated/police-states/police-states.png"
+    },
+    {
+      "file": "prairie.png",
+      "category": "prairie",
+      "source": "assets/generated/prairie/prairie.png"
+    },
+    {
+      "file": "promo-key-art.png",
+      "category": "promo-key-art",
+      "source": "assets/generated/promo-key-art/promo-key-art.png"
+    },
+    {
+      "file": "quarry-levels.png",
+      "category": "quarry-levels",
+      "source": "assets/generated/quarry-levels/quarry-levels.png"
+    },
+    {
+      "file": "quest-buff-icons.png",
+      "category": "quest-buff-icons",
+      "source": "assets/generated/quest-buff-icons/quest-buff-icons.png"
+    },
+    {
+      "file": "resource-icons.png",
+      "category": "resource-icons",
+      "source": "assets/generated/resource-icons/resource-icons.png"
+    },
+    {
+      "file": "roads.png",
+      "category": "roads",
+      "source": "assets/generated/roads/roads.png"
+    },
+    {
+      "file": "shop-states.png",
+      "category": "shop-states",
+      "source": "assets/generated/shop-states/shop-states.png"
+    },
+    {
+      "file": "skill-icons.png",
+      "category": "skill-icons",
+      "source": "assets/generated/skill-icons/skill-icons.png"
+    },
+    {
+      "file": "small-sawmill-levels.png",
+      "category": "small-sawmill-levels",
+      "source": "assets/generated/small-sawmill-levels/small-sawmill-levels.png"
+    },
+    {
+      "file": "stray-dogs.png",
+      "category": "stray-dogs",
+      "source": "assets/generated/stray-dogs/stray-dogs.png"
+    },
+    {
+      "file": "ui-icons.png",
+      "category": "ui-icons",
+      "source": "assets/generated/ui-icons/ui-icons.png"
+    },
+    {
+      "file": "urban-ground.png",
+      "category": "urban-ground",
+      "source": "assets/generated/urban-ground/urban-ground.png"
+    },
+    {
+      "file": "urban-props.png",
+      "category": "urban-props",
+      "source": "assets/generated/urban-props/urban-props.png"
+    },
+    {
+      "file": "visibility-fog.png",
+      "category": "visibility-fog",
+      "source": "assets/generated/visibility-fog/visibility-fog.png"
+    },
+    {
+      "file": "warehouse-states.png",
+      "category": "warehouse-states",
+      "source": "assets/generated/warehouse-states/warehouse-states.png"
+    },
+    {
+      "file": "water-shores.png",
+      "category": "water-shores",
+      "source": "assets/generated/water-shores/water-shores.png"
+    },
+    {
+      "file": "workshop-states.png",
+      "category": "workshop-states",
+      "source": "assets/generated/workshop-states/workshop-states.png"
+    }
+  ]
+}
