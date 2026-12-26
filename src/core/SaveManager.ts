@@ -4,6 +4,7 @@ import { createInitialCity } from "../data/world";
 const DB_NAME = "apotycoon-city-demo";
 const STORE = "saves";
 const SAVE_KEY = "slot-1";
+const MAX_LOG_ENTRIES = 200;
 
 function isPosition(value: unknown): value is GameState["currentPosition"] {
   if (!value || typeof value !== "object") return false;
@@ -188,17 +189,24 @@ export class SaveManager {
     });
     return this.dbPromise;
   }
+
   async save(state: GameState): Promise<void> {
     const db = await this.open();
-    const snapshot = structuredClone({ ...state, lastSavedAt: Date.now() });
+    const now = Date.now();
+    const log = state.log.length > MAX_LOG_ENTRIES ? state.log.slice(-MAX_LOG_ENTRIES) : state.log;
+    const snapshot = structuredClone({ ...state, log, lastSavedAt: now });
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE, "readwrite");
       tx.objectStore(STORE).put(snapshot, SAVE_KEY);
-      tx.oncomplete = () => resolve();
+      tx.oncomplete = () => {
+        state.lastSavedAt = now;
+        resolve();
+      };
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error ?? new Error("Écriture de sauvegarde annulée."));
     });
   }
+
   async load(): Promise<GameState | null> {
     const db = await this.open();
     return new Promise((resolve, reject) => {
@@ -215,5 +223,33 @@ export class SaveManager {
       };
       request.onerror = () => reject(request.error);
     });
+  }
+
+  exportSave(state: GameState): { filename: string; content: string } {
+    const now = Date.now();
+    const log = state.log.length > MAX_LOG_ENTRIES ? state.log.slice(-MAX_LOG_ENTRIES) : state.log;
+    const snapshot = structuredClone({ ...state, log, lastSavedAt: now });
+    const date = new Date(now).toISOString().slice(0, 10);
+    return {
+      filename: `apotycoon-save-${date}.json`,
+      content: JSON.stringify(snapshot, null, 2),
+    };
+  }
+
+  async importSave(jsonText: string): Promise<GameState> {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(jsonText);
+    } catch {
+      throw new Error("Le fichier sélectionné n'est pas un JSON valide.");
+    }
+
+    const restored = migrateSave(parsed);
+    if (!restored) {
+      throw new Error("Structure de sauvegarde invalide ou incompatible.");
+    }
+
+    await this.save(restored);
+    return restored;
   }
 }

@@ -112,7 +112,13 @@
       <div id="settings-backdrop" class="sheet-backdrop" hidden>
         <section class="settings-sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title">
           <header class="context-heading"><div><span class="eyebrow">APOTYCOON V4.0</span><h2 id="settings-title">Réglages</h2></div><button id="settings-close" class="context-close" type="button" aria-label="Fermer">×</button></header>
-          <div class="settings-actions"><button id="settings-save" class="tool-button" type="button">Sauvegarder la partie</button><button id="settings-new" class="tool-button" type="button">Nouvelle partie</button></div>
+          <div class="settings-actions">
+            <button id="settings-save" class="tool-button" type="button">Sauvegarder la partie</button>
+            <button id="settings-export" class="tool-button" type="button">Exporter la sauvegarde (.json)</button>
+            <button id="settings-import" class="tool-button" type="button">Importer une sauvegarde (.json)</button>
+            <button id="settings-new" class="tool-button" type="button">Nouvelle partie</button>
+            <input id="settings-import-file" type="file" accept="application/json,.json" hidden />
+          </div>
           <p class="muted">La démo fonctionne hors ligne et conserve la progression dans le stockage local de l’appareil.</p>
         </section>
       </div>

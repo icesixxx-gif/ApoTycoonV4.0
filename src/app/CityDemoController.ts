@@ -104,6 +104,16 @@ export class CityDemoController {
     this.root.querySelector("#settings-open-sidebar")?.addEventListener("click", () => this.openSettingsPanel());
     this.root.querySelector("#settings-save")?.addEventListener("click", () => void this.save());
     this.root.querySelector("#settings-new")?.addEventListener("click", () => this.reset());
+    this.root.querySelector("#settings-export")?.addEventListener("click", () => this.exportSave());
+    this.root.querySelector("#settings-import")?.addEventListener("click", () => {
+      this.root.querySelector<HTMLInputElement>("#settings-import-file")?.click();
+    });
+    this.root.querySelector<HTMLInputElement>("#settings-import-file")?.addEventListener("change", event => {
+      const input = event.currentTarget as HTMLInputElement;
+      const file = input.files?.[0];
+      if (file) void this.importSave(file);
+      input.value = "";
+    });
     this.root.querySelector<HTMLSelectElement>("#archetype-select")?.addEventListener("change", event => {
       const id = (event.currentTarget as HTMLSelectElement).value as ArchetypeId;
       if (!this.isAtBunker()) {
@@ -141,10 +151,8 @@ export class CityDemoController {
       const onMap = Boolean(mapViewport?.contains(target));
       this.closeContextMenu(true);
       if (onMap) {
-        // Allow the user to immediately pan/drag the map, but suppress tile selection if it was a click.
         this.suppressNextMapSelect = true;
       } else {
-        // Outside UI click: only close & deselect without triggering the control under the cursor.
         this.consumeOutsideClick = true;
         event.preventDefault();
         event.stopPropagation();
@@ -1185,7 +1193,6 @@ export class CityDemoController {
     backdrop.classList.add("is-open");
     actionBackdrop.classList.add("is-open");
 
-    // On mobile, keep the CSS bottom-panel layout untouched.
     if (window.innerWidth < 700) {
       actionMenu.style.removeProperty("left");
       actionMenu.style.removeProperty("top");
@@ -1206,7 +1213,6 @@ export class CityDemoController {
     infoMenu?.style.removeProperty("--context-menu-right");
     const bounds = actionMenu.getBoundingClientRect();
 
-    // Initial "Explorer" menu: open directly under the click cursor (clamped to screen).
     if (cursor) {
       const menuStyle = window.getComputedStyle(actionMenu);
       const insetX = Number.parseFloat(menuStyle.borderLeftWidth) + Number.parseFloat(menuStyle.paddingLeft);
@@ -1220,7 +1226,6 @@ export class CityDemoController {
     }
 
     if (!tile) return;
-    // Build a keep-clear rectangle covering the selected tile (and the player if on/adjacent to it).
     const playerPos = this.state.currentPosition;
     const playerTile = Math.abs(playerPos.x - x) <= 1 && Math.abs(playerPos.y - y) <= 1
       ? this.mapView?.cellScreenBounds(playerPos.x, playerPos.y)
@@ -1249,7 +1254,6 @@ export class CityDemoController {
       const maxLeft = Math.max(minLeft, Math.min(window.innerWidth - bounds.width - edgeGap, area.right - bounds.width - edgeGap));
       const minTop = Math.max(edgeGap, area.top + edgeGap);
       const maxTop = Math.max(minTop, Math.min(window.innerHeight - bounds.height - edgeGap, area.bottom - bounds.height - edgeGap));
-      // Prefer right, then flip left, then below, then flip above.
       const candidates = [
         { left: avoid.right + tileGap, top: clamp(avoid.top, minTop, maxTop) },
         { left: avoid.left - bounds.width - tileGap, top: clamp(avoid.top, minTop, maxTop) },
@@ -1385,6 +1389,48 @@ export class CityDemoController {
     catch (error) { console.error("Échec de la sauvegarde :", error); this.showResult("La sauvegarde locale est indisponible.", true); }
   }
 
+  private exportSave(): void {
+    try {
+      const { filename, content } = this.saveManager.exportSave(this.state);
+      const blob = new Blob([content], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.click();
+      URL.revokeObjectURL(url);
+      this.showResult("Sauvegarde exportée en JSON.");
+    } catch (error) {
+      console.error("Échec de l’export JSON :", error);
+      this.showResult("Impossible d’exporter la sauvegarde.", true);
+    }
+  }
+
+  private async importSave(file: File): Promise<void> {
+    try {
+      const text = await file.text();
+      const restored = await this.saveManager.importSave(text);
+      this.stopDiceAnimation();
+      this.state = restored;
+      this.selectedCell = null;
+      this.currentInteriorId = null;
+      this.selectedRoomId = null;
+      this.activeChallenge = null;
+      this.lastTick = performance.now();
+      this.closeContextMenu(true);
+      this.closeSettingsPanel();
+      const interiorView = this.root.querySelector<HTMLElement>("#interior-view");
+      if (interiorView) interiorView.hidden = true;
+      this.mountMap();
+      this.render();
+      this.showResult("Sauvegarde importée avec succès.");
+    } catch (error) {
+      console.error("Échec de l’import JSON :", error);
+      const message = error instanceof Error ? error.message : "Fichier de sauvegarde invalide.";
+      this.showResult(message, true);
+    }
+  }
+
   private reset(): void {
     if (!window.confirm("Recommencer la démo et remplacer la sauvegarde locale ?")) return;
     this.stopDiceAnimation();
@@ -1430,4 +1476,3 @@ export class CityDemoController {
   }
   private setText(selector: string, value: string): void { const element = this.root.querySelector(selector); if (element) element.textContent = value; }
 }
-
